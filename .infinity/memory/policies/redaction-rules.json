@@ -1,0 +1,74 @@
+[
+  {
+    "name": "github_pat",
+    "pattern": "ghp_[A-Za-z0-9]{36,}",
+    "replacement": "[REDACTED:github_pat]",
+    "severity": "critical"
+  },
+  {
+    "name": "github_token_ghs",
+    "pattern": "ghs_[A-Za-z0-9]{36,}",
+    "replacement": "[REDACTED:github_token_ghs]",
+    "severity": "critical"
+  },
+  {
+    "name": "github_token_gho",
+    "pattern": "gho_[A-Za-z0-9]{36,}",
+    "replacement": "[REDACTED:github_token_gho]",
+    "severity": "critical"
+  },
+  {
+    "name": "openai_key",
+    "pattern": "sk-[A-Za-z0-9]{32,}",
+    "replacement": "[REDACTED:openai_key]",
+    "severity": "critical"
+  },
+  {
+    "name": "aws_access_key",
+    "pattern": "AKIA[0-9A-Z]{16}",
+    "replacement": "[REDACTED:aws_access_key]",
+    "severity": "critical"
+  },
+  {
+    "name": "aws_secret_key",
+    "pattern": "(?i)aws_secret_access_key\\s*[=:]\\s*\\S+",
+    "replacement": "[REDACTED:aws_secret_key]",
+    "severity": "critical"
+  },
+  {
+    "name": "pem_private_key",
+    "pattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----",
+    "replacement": "[REDACTED:pem_private_key]",
+    "severity": "critical"
+  },
+  {
+    "name": "password_kv",
+    "pattern": "(?i)(password|passwd|pwd)\\s*[=:]\\s*\\S+",
+    "replacement": "[REDACTED:password_kv]",
+    "severity": "high"
+  },
+  {
+    "name": "connection_string_with_creds",
+    "pattern": "(?i)[a-z+]+://[^:@\\s]+:[^@\\s]+@[^\\s]+",
+    "replacement": "[REDACTED:connection_string]",
+    "severity": "critical"
+  },
+  {
+    "name": "jwt_token",
+    "pattern": "eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}",
+    "replacement": "[REDACTED:jwt_token]",
+    "severity": "critical"
+  },
+  {
+    "name": "slack_token",
+    "pattern": "xox[baprs]-[0-9A-Za-z-]+",
+    "replacement": "[REDACTED:slack_token]",
+    "severity": "critical"
+  },
+  {
+    "name": "generic_secret_kv",
+    "pattern": "(?i)(secret|api_key|token|auth_token)\\s*[=:]\\s*[A-Za-z0-9/+=]{16,}",
+    "replacement": "[REDACTED:generic_secret]",
+    "severity": "high"
+  }
+]

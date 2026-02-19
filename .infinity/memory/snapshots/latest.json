@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-02-19T20:25:26.093198Z",
+  "repo": {
+    "owner": "Infinity-X-One-Systems",
+    "name": "infinity-core-memory",
+    "default_branch": "main",
+    "url": "https://github.com/Infinity-X-One-Systems/infinity-core-memory"
+  },
+  "summary": {
+    "description": "Enterprise-grade persistent memory and rehydration system for AI agents operating within the Infinity X One Systems ecosystem.",
+    "status": "active",
+    "owner_team": "Infinity X One Systems",
+    "last_human_update": null
+  },
+  "domains": [],
+  "tunnels": [],
+  "services": [],
+  "vault_refs": [
+    {
+      "name": "MEMORY_BOT_TOKEN",
+      "vault": "GitHub Actions Secrets",
+      "description": "Personal Access Token for the memory bot to open PRs. Requires repo and workflow scopes.",
+      "path": "MEMORY_BOT_TOKEN"
+    }
+  ],
+  "protocols": {
+    "tap": {
+      "version": "1.0.0",
+      "order": [
+        "Policy",
+        "Authority",
+        "Truth"
+      ],
+      "description": "TAP Protocol: All decisions resolve as Policy > Authority > Truth. See .infinity/memory/policies/tap-governance.md."
+    },
+    "design_standard": {
+      "name": "110% Protocol",
+      "principles": [
+        "Zero Failure: Defensive, self-healing, strict, idempotent code.",
+        "Zero Tech Debt: Documentation, logging, and scalability hooks.",
+        "Governance First: TAP Protocol is the law."
+      ]
+    }
+  },
+  "repository_inventory": [
+    {
+      "name": "infinity-core-memory",
+      "owner": "Infinity-X-One-Systems",
+      "url": "https://github.com/Infinity-X-One-Systems/infinity-core-memory",
+      "purpose": "Persistent memory and rehydration system for AI agents.",
+      "status": "active",
+      "default_branch": "main",
+      "notes": "Core memory repository. All agents rehydrate from this repo."
+    }
+  ],
+  "events_digest": {
+    "total_events": 3,
+    "event_files": 1,
+    "last_event_timestamp": "2026-02-19T00:02:00Z",
+    "counts_by_type": {
+      "local.system.boot": 1,
+      "tap.policy.enforced": 1,
+      "local.memory.regenerated": 1
+    },
+    "redacted_count": 0
+  },
+  "last_events": [
+    {
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "schema_version": "1.0.0",
+      "type": "local.system.boot",
+      "timestamp": "2026-02-19T00:00:00Z",
+      "source": {
+        "type": "local",
+        "ref": "Infinity-X-One-Systems/infinity-core-memory"
+      },
+      "actor": {
+        "type": "system",
+        "login": null,
+        "display_name": "Infinity Core Memory Init"
+      },
+      "data": {
+        "note": "Repository initialized with Infinity Core Memory system.",
+        "version": "1.0.0"
+      },
+      "tags": [
+        "init",
+        "system"
+      ],
+      "redacted": false
+    },
+    {
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "schema_version": "1.0.0",
+      "type": "tap.policy.enforced",
+      "timestamp": "2026-02-19T00:01:00Z",
+      "source": {
+        "type": "local",
+        "ref": "Infinity-X-One-Systems/infinity-core-memory"
+      },
+      "actor": {
+        "type": "system",
+        "login": null,
+        "display_name": "TAP Enforcer"
+      },
+      "data": {
+        "action": "policy_loaded",
+        "policies": [
+          "tap-governance",
+          "redaction",
+          "copilot-runtime"
+        ],
+        "description": "TAP governance policies loaded and active."
+      },
+      "tags": [
+        "tap",
+        "governance",
+        "init"
+      ],
+      "redacted": false
+    },
+    {
+      "id": "c3d4e5f6-a7b8-9012-cdef-123456789012",
+      "schema_version": "1.0.0",
+      "type": "local.memory.regenerated",
+      "timestamp": "2026-02-19T00:02:00Z",
+      "source": {
+        "type": "local",
+        "ref": "Infinity-X-One-Systems/infinity-core-memory"
+      },
+      "actor": {
+        "type": "bot",
+        "login": null,
+        "display_name": "snapshot_builder"
+      },
+      "data": {
+        "files_generated": [
+          "ACTIVE_MEMORY.md",
+          "snapshots/latest.json",
+          "snapshots/latest.md"
+        ],
+        "events_processed": 2,
+        "redacted_count": 0
+      },
+      "tags": [
+        "memory",
+        "snapshot",
+        "init"
+      ],
+      "redacted": false
+    }
+  ]
+}

@@ -1,1 +1,101 @@
 # infinity-core-memory
+
+> Enterprise-grade persistent memory and rehydration system for AI agents.
+
+[![Memory Regeneration](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-update.yml/badge.svg)](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-update.yml)
+
+## Overview
+
+**Infinity Core Memory** provides a repo-resident, deterministic, event-based memory system that supports "rehydration" for any AI agent (ChatGPT, GitHub Copilot including mobile, and others) via canonical entrypoints and automation.
+
+## Quick Start
+
+### Generate Memory Snapshots
+
+**Bash (Linux/macOS):**
+```bash
+bash scripts/memory_generate.sh
+```
+
+**PowerShell (Windows):**
+```powershell
+.\scripts\memory_generate.ps1
+```
+
+**Docker:**
+```bash
+docker compose -f .infinity/memory/docker-compose.yml up --build
+```
+
+### Rehydrate an AI Agent
+
+**GitHub Copilot (VS Code):** Automatic — reads `.github/copilot-instructions.md`.
+
+**ChatGPT / Copilot Mobile:**
+```bash
+bash scripts/rehydrate.sh --print
+# Copy the output and paste into a new conversation
+```
+
+**Custom API Agent:**
+```python
+import json
+with open(".infinity/memory/snapshots/latest.json") as f:
+    snapshot = json.load(f)
+# Use snapshot as system context
+```
+
+## Directory Structure
+
+```
+.infinity/
+├── ACTIVE_MEMORY.md          ← Auto-generated agent context (DO NOT EDIT)
+├── AGENT_ENTRYPOINT.md       ← Canonical agent onboarding doc
+└── memory/
+    ├── events/               ← Append-only NDJSON event log
+    ├── snapshots/            ← Generated snapshots (latest.json, latest.md)
+    ├── schemas/              ← JSON Schema definitions
+    ├── policies/             ← TAP governance, redaction, copilot-runtime
+    ├── runbooks/             ← Regeneration, incident recovery, onboarding
+    ├── Dockerfile            ← Docker-based generator
+    └── docker-compose.yml    ← Compose for reproducible generation
+
+scripts/
+├── snapshot_builder.py       ← Core snapshot generation engine
+├── memory_generate.sh/.ps1   ← Regeneration scripts
+├── rehydrate.sh/.ps1         ← Rehydration scripts
+└── requirements.txt          ← Python dependencies
+
+.github/
+├── copilot-instructions.md   ← Copilot auto-load instructions
+└── workflows/
+    └── memory-update.yml     ← GitHub Actions: memory regeneration
+```
+
+## Governance: TAP Protocol
+
+All decisions resolve in this order:
+
+1. **Policy** — Documents in `.infinity/memory/policies/` override everything.
+2. **Authority** — Explicit grants recorded as events.
+3. **Truth** — Observable facts: code, logs, snapshots.
+
+See [`.infinity/memory/policies/tap-governance.md`](.infinity/memory/policies/tap-governance.md).
+
+## Key Constraints
+
+- We **cannot** force proprietary clients (ChatGPT, Copilot mobile) to automatically load memory on login.
+- Instead, artifacts are always **fresh**, **discoverable**, and **easy to paste/import**.
+- **No secrets** are ever stored in memory artifacts — redaction is enforced at generation time.
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [`.infinity/AGENT_ENTRYPOINT.md`](.infinity/AGENT_ENTRYPOINT.md) | Full agent onboarding guide |
+| [`.infinity/memory/policies/tap-governance.md`](.infinity/memory/policies/tap-governance.md) | TAP governance policy |
+| [`.infinity/memory/policies/redaction.md`](.infinity/memory/policies/redaction.md) | Redaction policy |
+| [`.infinity/memory/policies/copilot-runtime.md`](.infinity/memory/policies/copilot-runtime.md) | Copilot/agent runtime parity |
+| [`.infinity/memory/runbooks/regeneration.md`](.infinity/memory/runbooks/regeneration.md) | Regeneration runbook |
+| [`.infinity/memory/runbooks/incident-recovery.md`](.infinity/memory/runbooks/incident-recovery.md) | Incident recovery runbook |
+| [`.infinity/memory/runbooks/onboarding.md`](.infinity/memory/runbooks/onboarding.md) | Agent onboarding runbook |

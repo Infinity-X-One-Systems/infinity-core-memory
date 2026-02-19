@@ -1,0 +1,37 @@
+{
+  "_comment": "Snapshot configuration for Infinity Core Memory. Customize this file to match your project. This file is NOT auto-generated — it is maintained by operators.",
+  "repo": {
+    "owner": "Infinity-X-One-Systems",
+    "name": "infinity-core-memory",
+    "default_branch": "main",
+    "url": "https://github.com/Infinity-X-One-Systems/infinity-core-memory"
+  },
+  "summary": {
+    "description": "Enterprise-grade persistent memory and rehydration system for AI agents operating within the Infinity X One Systems ecosystem.",
+    "status": "active",
+    "owner_team": "Infinity X One Systems",
+    "last_human_update": null
+  },
+  "domains": [],
+  "tunnels": [],
+  "services": [],
+  "vault_refs": [
+    {
+      "name": "MEMORY_BOT_TOKEN",
+      "vault": "GitHub Actions Secrets",
+      "description": "Personal Access Token for the memory bot to open PRs. Requires repo and workflow scopes.",
+      "path": "MEMORY_BOT_TOKEN"
+    }
+  ],
+  "repository_inventory": [
+    {
+      "name": "infinity-core-memory",
+      "owner": "Infinity-X-One-Systems",
+      "url": "https://github.com/Infinity-X-One-Systems/infinity-core-memory",
+      "purpose": "Persistent memory and rehydration system for AI agents.",
+      "status": "active",
+      "default_branch": "main",
+      "notes": "Core memory repository. All agents rehydrate from this repo."
+    }
+  ]
+}
