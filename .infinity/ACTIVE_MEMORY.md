@@ -3,7 +3,7 @@
 
 # 🧠 Infinity Core Memory — Active Memory
 
-**Generated:** 2026-02-19T23:20:38.374749Z  
+**Generated:** 2026-02-19T23:30:48.440976Z  
 **Repository:** `Infinity-X-One-Systems/infinity-core-memory`  
 **Branch:** `main`  
 **Status:** `active`  
@@ -87,6 +87,7 @@ Events are the source of truth (append-only NDJSON). Snapshots are read models g
 
 - `.infinity/memory/adr/001-event-based-memory.md` — ADR-001: Event-Based Append-Only Memory with NDJSON
 - `.infinity/memory/adr/002-pr-vs-direct-push.md` — ADR-002: PR-Based Memory Updates with Direct-Push Override
+- `.infinity/memory/adr/003-cross-repo-sync.md` — ADR-003: Cross-Repository Memory Broadcast and Sync
 
 ---
 
@@ -110,17 +111,18 @@ Events are the source of truth (append-only NDJSON). Snapshots are read models g
 - 🔴 **NEXT-001** — Configure cloud sync
 - 🔴 **NEXT-002** — Install login hooks on all developer machines
 - 🟡 **NEXT-003** — Add more repositories to inventory
-- 🟡 **NEXT-004** — Configure auto-merge for memory PRs
+- ⚪ **NEXT-004** — Configure auto-merge for memory PRs
 - 🔵 **NEXT-005** — Add MEMORY_BOT_TOKEN secret
+- 🟡 **NEXT-006** — Install memory-receive workflow in all org repos
 
 ---
 
 ## 📊 Memory Digest
 
-- Total events: **3**
-- Last event: `2026-02-19T00:02:00Z`
+- Total events: **5**
+- Last event: `2026-02-19T23:20:00Z`
 - Redacted: 0
-- Event types: `local.memory.regenerated` (1), `local.system.boot` (1), `tap.policy.enforced` (1)
+- Event types: `agent.decision.recorded` (1), `local.memory.regenerated` (1), `local.system.boot` (1), `tap.policy.enforced` (2)
 
 ---
 
@@ -129,6 +131,8 @@ Events are the source of truth (append-only NDJSON). Snapshots are read models g
 - `2026-02-19T00:00:00Z` **local.system.boot** by Infinity Core Memory Init — Repository initialized with Infinity Core Memory system.
 - `2026-02-19T00:01:00Z` **tap.policy.enforced** by TAP Enforcer
 - `2026-02-19T00:02:00Z` **local.memory.regenerated** by snapshot_builder
+- `2026-02-19T23:19:41Z` **agent.decision.recorded** by Overseer-Prime
+- `2026-02-19T23:20:00Z` **tap.policy.enforced** by TAP Enforcer
 
 ---
 

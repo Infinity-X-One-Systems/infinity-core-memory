@@ -1,0 +1,291 @@
+name: Memory System Tests
+
+# ==============================================================================
+# Infinity Core Memory — Automated Test Suite
+# ==============================================================================
+# Runs a comprehensive test of the memory system on every PR and push.
+#
+# Tests:
+#   1. Schema validation — all events validate against event.schema.json
+#   2. Snapshot generation — dry-run, no file writes
+#   3. Secret scan — no secrets in artifacts
+#   4. Event count drift — snapshot digest matches actual event count
+#   5. Python unit tests — snapshot_builder.py core functions
+#   6. Script linting — bash scripts are shellcheck-clean
+#
+# This workflow is required to pass before any PR can be merged.
+# ==============================================================================
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'copilot/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-memory-system:
+    name: Memory System Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install Python dependencies
+        run: pip install -r scripts/requirements.txt
+
+      # -----------------------------------------------------------------------
+      # Test 1: Schema validation
+      # -----------------------------------------------------------------------
+      - name: Test 1 — Schema validation of all events
+        id: test_schema
+        run: |
+          echo "Running schema validation..."
+          if python scripts/snapshot_builder.py --validate-only --verbose; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+            echo "✅ Test 1 PASSED: All events valid."
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "❌ Test 1 FAILED: Schema validation errors detected."
+            exit 1
+          fi
+
+      # -----------------------------------------------------------------------
+      # Test 2: Dry-run snapshot generation
+      # -----------------------------------------------------------------------
+      - name: Test 2 — Dry-run snapshot generation
+        id: test_generation
+        run: |
+          echo "Running dry-run snapshot generation..."
+          if python scripts/snapshot_builder.py --dry-run --verbose; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+            echo "✅ Test 2 PASSED: Snapshot generation completed without errors."
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "❌ Test 2 FAILED: Snapshot generation errors."
+            exit 1
+          fi
+
+      # -----------------------------------------------------------------------
+      # Test 3: Full snapshot generation (writes files)
+      # -----------------------------------------------------------------------
+      - name: Test 3 — Full snapshot generation
+        id: test_full_generation
+        run: |
+          echo "Running full snapshot generation..."
+          if python scripts/snapshot_builder.py --verbose; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+            echo "✅ Test 3 PASSED: Full snapshot generation succeeded."
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "❌ Test 3 FAILED: Full generation errors."
+            exit 1
+          fi
+
+      # -----------------------------------------------------------------------
+      # Test 4: Verify output files exist and are valid JSON/Markdown
+      # -----------------------------------------------------------------------
+      - name: Test 4 — Output file validation
+        id: test_output_files
+        run: |
+          echo "Validating output files..."
+          python3 -c "
+          import json, sys
+          from pathlib import Path
+
+          failures = []
+
+          # Check latest.json exists and is valid JSON
+          json_path = Path('.infinity/memory/snapshots/latest.json')
+          if not json_path.exists():
+              failures.append('latest.json does not exist')
+          else:
+              try:
+                  with open(json_path) as f:
+                      snap = json.load(f)
+                  required_keys = ['schema_version', 'generated_at', 'repo', 'events_digest']
+                  missing = [k for k in required_keys if k not in snap]
+                  if missing:
+                      failures.append(f'latest.json missing keys: {missing}')
+                  else:
+                      print(f'  ✓ latest.json valid ({snap[\"events_digest\"][\"total_events\"]} events)')
+              except json.JSONDecodeError as e:
+                  failures.append(f'latest.json is not valid JSON: {e}')
+
+          # Check latest.md exists and is non-empty
+          md_path = Path('.infinity/memory/snapshots/latest.md')
+          if not md_path.exists():
+              failures.append('latest.md does not exist')
+          elif md_path.stat().st_size < 100:
+              failures.append('latest.md is suspiciously small (< 100 bytes)')
+          else:
+              print(f'  ✓ latest.md exists ({md_path.stat().st_size} bytes)')
+
+          # Check ACTIVE_MEMORY.md exists
+          am_path = Path('.infinity/ACTIVE_MEMORY.md')
+          if not am_path.exists():
+              failures.append('ACTIVE_MEMORY.md does not exist')
+          elif am_path.stat().st_size < 100:
+              failures.append('ACTIVE_MEMORY.md is suspiciously small')
+          else:
+              print(f'  ✓ ACTIVE_MEMORY.md exists ({am_path.stat().st_size} bytes)')
+
+          if failures:
+              print('FAILURES:')
+              for f in failures:
+                  print(f'  ✗ {f}')
+              sys.exit(1)
+          else:
+              print('All output files validated successfully.')
+          "
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          echo "✅ Test 4 PASSED: All output files valid."
+
+      # -----------------------------------------------------------------------
+      # Test 5: Secret scan of artifacts
+      # -----------------------------------------------------------------------
+      - name: Test 5 — Secret scan of generated artifacts
+        id: test_secret_scan
+        run: |
+          echo "Scanning artifacts for secret patterns..."
+          PATTERNS=(
+            'ghp_[A-Za-z0-9]{36}'
+            'ghs_[A-Za-z0-9]{36}'
+            'gho_[A-Za-z0-9]{36}'
+            'sk-[A-Za-z0-9]{32,}'
+            'AKIA[0-9A-Z]{16}'
+            'xoxb-[0-9A-Za-z-]+'
+          )
+          FAIL=0
+          for pattern in "${PATTERNS[@]}"; do
+            if grep -rqE "$pattern" \
+                .infinity/ACTIVE_MEMORY.md \
+                .infinity/memory/snapshots/ \
+                .infinity/memory/events/ 2>/dev/null; then
+              echo "::error::Secret pattern detected: $pattern"
+              FAIL=1
+            fi
+          done
+          if [[ $FAIL -ne 0 ]]; then
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "❌ Test 5 FAILED: Secret patterns detected in artifacts."
+            exit 1
+          fi
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          echo "✅ Test 5 PASSED: No secret patterns in artifacts."
+
+      # -----------------------------------------------------------------------
+      # Test 6: Event count drift
+      # -----------------------------------------------------------------------
+      - name: Test 6 — Event count drift check
+        id: test_drift
+        run: |
+          echo "Checking for event count drift..."
+          python3 -c "
+          import json, sys
+          from pathlib import Path
+
+          events_dir = Path('.infinity/memory/events')
+          snapshot_file = Path('.infinity/memory/snapshots/latest.json')
+
+          actual = sum(
+              1 for f in events_dir.glob('*.ndjson')
+              for line in open(f) if line.strip()
+          ) if events_dir.exists() else 0
+
+          with open(snapshot_file) as f:
+              snap = json.load(f)
+          recorded = snap['events_digest']['total_events']
+
+          print(f'  Actual events: {actual}')
+          print(f'  Snapshot digest: {recorded}')
+          diff = abs(actual - recorded)
+          if diff > 0:
+              print(f'  DRIFT: {diff} event(s) differ.')
+              sys.exit(1)
+          else:
+              print('  No drift detected.')
+          "
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          echo "✅ Test 6 PASSED: No event count drift."
+
+      # -----------------------------------------------------------------------
+      # Test 7: Python unit tests for snapshot_builder
+      # -----------------------------------------------------------------------
+      - name: Test 7 — Python unit tests
+        id: test_python
+        run: |
+          echo "Running Python unit tests..."
+          bash scripts/test_memory_system.sh --unit-only
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          echo "✅ Test 7 PASSED: Python unit tests passed."
+
+      # -----------------------------------------------------------------------
+      # Test 8: Bash script validation (shellcheck)
+      # -----------------------------------------------------------------------
+      - name: Install shellcheck
+        run: sudo apt-get install -y shellcheck --quiet
+
+      - name: Test 8 — Shell script linting (shellcheck)
+        id: test_shellcheck
+        run: |
+          echo "Running shellcheck on bash scripts (severity: error)..."
+          FAIL=0
+          for script in scripts/*.sh; do
+            if shellcheck --severity=error "${script}" 2>&1; then
+              echo "  ✓ ${script}"
+            else
+              echo "  ✗ ${script} has shellcheck error(s)"
+              FAIL=1
+            fi
+          done
+          if [[ $FAIL -ne 0 ]]; then
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "❌ Test 8 FAILED: Shellcheck errors found."
+            exit 1
+          fi
+          echo "status=pass" >> "$GITHUB_OUTPUT"
+          echo "✅ Test 8 PASSED: All shell scripts pass shellcheck (error level)."
+
+      # -----------------------------------------------------------------------
+      # Summary
+      # -----------------------------------------------------------------------
+      - name: Write test summary
+        if: always()
+        run: |
+          {
+            echo "## 🧪 Memory System Test Results"
+            echo ""
+            echo "**Run:** [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+            echo "**Commit:** \`${{ github.sha }}\`"
+            echo ""
+            echo "| Test | Result |"
+            echo "|------|--------|"
+            echo "| 1. Schema Validation | $([ '${{ steps.test_schema.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+            echo "| 2. Dry-run Generation | $([ '${{ steps.test_generation.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+            echo "| 3. Full Generation | $([ '${{ steps.test_full_generation.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+            echo "| 4. Output File Validation | $([ '${{ steps.test_output_files.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+            echo "| 5. Secret Scan | $([ '${{ steps.test_secret_scan.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+            echo "| 6. Event Count Drift | $([ '${{ steps.test_drift.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+            echo "| 7. Python Unit Tests | $([ '${{ steps.test_python.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+            echo "| 8. Shell Script Lint | $([ '${{ steps.test_shellcheck.outputs.status }}' == 'pass' ] && echo '✅ Pass' || echo '❌ Fail') |"
+          } >> "$GITHUB_STEP_SUMMARY"

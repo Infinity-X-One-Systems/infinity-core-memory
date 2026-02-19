@@ -1,0 +1,26 @@
+# CODEOWNERS
+# ==============================================================================
+# Infinity Core Memory — Code Ownership
+# ==============================================================================
+# All PRs are reviewed by the Infinity X One Systems team by default.
+# Memory snapshot PRs (labeled 'memory') are auto-merged after CI passes.
+#
+# Syntax: <pattern> <github_login_or_team>
+# Docs: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+# ==============================================================================
+
+# Default: all files require team review
+*                                    @Infinity-X-One-Systems/infinity-core
+
+# Core memory engine — highest criticality
+scripts/snapshot_builder.py          @Infinity-X-One-Systems/infinity-core
+.infinity/memory/schemas/            @Infinity-X-One-Systems/infinity-core
+
+# Policies — require explicit governance sign-off
+.infinity/memory/policies/           @Infinity-X-One-Systems/infinity-core
+
+# Workflows — require DevOps review
+.github/workflows/                   @Infinity-X-One-Systems/infinity-core
+
+# Security policy — require security review
+SECURITY.md                          @Infinity-X-One-Systems/infinity-core

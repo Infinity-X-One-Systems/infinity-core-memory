@@ -2,7 +2,9 @@
 
 > Enterprise-grade persistent memory and rehydration system for AI agents.
 
+[![Memory System Tests](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-test.yml/badge.svg)](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-test.yml)
 [![Memory Regeneration](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-update.yml/badge.svg)](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-update.yml)
+[![Memory Health](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-health.yml/badge.svg)](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-health.yml)
 
 ## Overview
 
@@ -57,6 +59,7 @@ with open(".infinity/memory/snapshots/latest.json") as f:
     ├── schemas/              ← JSON Schema definitions
     ├── policies/             ← TAP governance, redaction, copilot-runtime
     ├── runbooks/             ← Regeneration, incident recovery, onboarding
+    ├── adr/                  ← Architecture Decision Records
     ├── Dockerfile            ← Docker-based generator
     └── docker-compose.yml    ← Compose for reproducible generation
 
@@ -64,12 +67,23 @@ scripts/
 ├── snapshot_builder.py       ← Core snapshot generation engine
 ├── memory_generate.sh/.ps1   ← Regeneration scripts
 ├── rehydrate.sh/.ps1         ← Rehydration scripts
+├── install-hooks.sh          ← Git hooks + shell profile installer
+├── cloud-sync.sh             ← Cloud storage sync (S3/GCS/Azure)
+├── test_memory_system.sh     ← Full test suite
 └── requirements.txt          ← Python dependencies
 
+docs/
+└── memory-receive-template.yml ← Template workflow for target repos
+
 .github/
+├── CODEOWNERS                ← Code ownership definitions
 ├── copilot-instructions.md   ← Copilot auto-load instructions
 └── workflows/
-    └── memory-update.yml     ← GitHub Actions: memory regeneration
+    ├── memory-update.yml     ← Memory regeneration (on push to main)
+    ├── memory-health.yml     ← Health monitoring (every 4h)
+    ├── memory-broadcast.yml  ← Cross-repo memory sync broadcast
+    ├── memory-auto-merge.yml ← Auto-approve + squash-merge memory PRs
+    └── memory-test.yml       ← CI test suite (8 tests)
 ```
 
 ## Governance: TAP Protocol
@@ -99,3 +113,18 @@ See [`.infinity/memory/policies/tap-governance.md`](.infinity/memory/policies/ta
 | [`.infinity/memory/runbooks/regeneration.md`](.infinity/memory/runbooks/regeneration.md) | Regeneration runbook |
 | [`.infinity/memory/runbooks/incident-recovery.md`](.infinity/memory/runbooks/incident-recovery.md) | Incident recovery runbook |
 | [`.infinity/memory/runbooks/onboarding.md`](.infinity/memory/runbooks/onboarding.md) | Agent onboarding runbook |
+| [`.infinity/memory/adr/003-cross-repo-sync.md`](.infinity/memory/adr/003-cross-repo-sync.md) | ADR-003: Cross-repo memory sync |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution guide |
+| [`SECURITY.md`](SECURITY.md) | Security policy & disclosure |
+| [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | Contributor Covenant CoC |
+| [`docs/memory-receive-template.yml`](docs/memory-receive-template.yml) | Receive workflow template for org repos |
+
+## Cross-Repo Memory Sync
+
+The memory system automatically broadcasts updates to all repositories in the `Infinity-X-One-Systems` organization:
+
+1. **Broadcast:** `memory-broadcast.yml` dispatches `infinity-memory-sync` events to all org repos after every main-branch merge.
+2. **Receive:** Copy `docs/memory-receive-template.yml` to `.github/workflows/memory-receive.yml` in any target repo to receive syncs.
+3. **Auto-merge:** Memory snapshot PRs are automatically approved and squash-merged by `memory-auto-merge.yml`.
+
+See [ADR-003](.infinity/memory/adr/003-cross-repo-sync.md) for the full design rationale.

@@ -1,0 +1,205 @@
+name: Memory Broadcast — Cross-Repo Sync
+
+# ==============================================================================
+# Infinity Core Memory — Cross-Repository Memory Broadcast
+# ==============================================================================
+# Syncs the latest memory snapshot to all repositories in the
+# Infinity-X-One-Systems organization by dispatching a
+# repository_dispatch event to each target repo.
+#
+# Each target repo must have a workflow listening for:
+#   event_type: infinity-memory-sync
+#
+# Triggers:
+#   - After memory-update.yml completes successfully (push to main)
+#   - Manual dispatch (workflow_dispatch)
+#   - Daily schedule (02:00 UTC)
+#
+# Secrets required:
+#   - MEMORY_BOT_TOKEN: PAT with `repo` scope across all org repos
+#     (GITHUB_TOKEN cannot dispatch to other repositories)
+#
+# Configuration:
+#   - To exclude repos from broadcast: add repo names to EXCLUDED_REPOS
+#   - To broadcast only to specific repos: set TARGET_REPOS input
+# ==============================================================================
+
+on:
+  workflow_run:
+    workflows: ["Memory Regeneration"]
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target_repos:
+        description: 'Comma-separated list of repos to target (owner/name). Leave empty for all org repos.'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Dry run — list target repos without dispatching'
+        required: false
+        default: 'false'
+        type: boolean
+  schedule:
+    # Daily at 02:00 UTC — ensures all repos stay synced even if dispatch events are missed
+    - cron: '0 2 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  broadcast:
+    name: Broadcast Memory Sync
+    runs-on: ubuntu-latest
+    # Only run if the triggering workflow succeeded (or if manually triggered / scheduled)
+    if: >
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # -----------------------------------------------------------------------
+      # Resolve the list of target repositories
+      # -----------------------------------------------------------------------
+      - name: Resolve target repositories
+        id: resolve_targets
+        env:
+          GH_TOKEN: ${{ secrets.MEMORY_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          TARGET_REPOS_INPUT: ${{ github.event.inputs.target_repos || '' }}
+          ORG: Infinity-X-One-Systems
+          # Repos to always exclude from broadcast (this repo, archived repos, etc.)
+          EXCLUDED_REPOS: "infinity-core-memory"
+        run: |
+          if [[ -n "${TARGET_REPOS_INPUT}" ]]; then
+            # Use explicit list from input
+            echo "Using explicit target list from input."
+            REPOS_JSON=$(echo "${TARGET_REPOS_INPUT}" | tr ',' '\n' | \
+              python3 -c "import json,sys; lines=[l.strip() for l in sys.stdin if l.strip()]; print(json.dumps(lines))")
+          else
+            # Enumerate all non-archived repos in the org via GitHub API
+            echo "Enumerating all repositories in org: ${ORG}"
+            REPOS_JSON=$(gh repo list "${ORG}" \
+              --limit 200 \
+              --no-archived \
+              --json nameWithOwner \
+              --jq '[.[].nameWithOwner]' 2>/dev/null || echo '[]')
+
+            # Filter out this repo and any excluded repos
+            SELF="${{ github.repository }}"
+            REPOS_JSON=$(echo "${REPOS_JSON}" | python3 -c "
+          import json, sys, os
+          repos = json.load(sys.stdin)
+          excluded = os.environ.get('EXCLUDED_REPOS','').split(',')
+          excluded_set = {e.strip() for e in excluded if e.strip()}
+          self_repo = os.environ.get('SELF','').strip()
+          filtered = [
+              r for r in repos
+              if r != self_repo and r.split('/')[-1] not in excluded_set
+          ]
+          print(json.dumps(filtered))
+          " SELF="${SELF}")
+          fi
+
+          COUNT=$(echo "${REPOS_JSON}" | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")
+          echo "Target repositories (${COUNT}):"
+          echo "${REPOS_JSON}" | python3 -c "import json,sys; [print(f'  • {r}') for r in json.load(sys.stdin)]"
+
+          echo "repos=${REPOS_JSON}" >> "$GITHUB_OUTPUT"
+          echo "count=${COUNT}" >> "$GITHUB_OUTPUT"
+
+      # -----------------------------------------------------------------------
+      # Dispatch memory sync event to each target repository
+      # -----------------------------------------------------------------------
+      - name: Dispatch memory sync events
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ secrets.MEMORY_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          SNAPSHOT_REF: ${{ github.sha }}
+          MEMORY_REPO: ${{ github.repository }}
+        run: |
+          REPOS='${{ steps.resolve_targets.outputs.repos }}'
+          COUNT=${{ steps.resolve_targets.outputs.count }}
+
+          if [[ "${COUNT}" -eq 0 ]]; then
+            echo "No target repositories found. Nothing to broadcast."
+            echo "dispatched=0" >> "$GITHUB_OUTPUT"
+            echo "failed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            echo "DRY-RUN mode: would dispatch to ${COUNT} repositories."
+            echo "dispatched=0" >> "$GITHUB_OUTPUT"
+            echo "failed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          DISPATCHED=0
+          FAILED=0
+
+          # Build the payload once
+          PAYLOAD=$(python3 -c "
+          import json, os
+          payload = {
+              'event_type': 'infinity-memory-sync',
+              'client_payload': {
+                  'memory_repo': os.environ['MEMORY_REPO'],
+                  'snapshot_ref': os.environ['SNAPSHOT_REF'],
+                  'snapshot_url': 'https://raw.githubusercontent.com/' + os.environ['MEMORY_REPO'] + '/' + os.environ['SNAPSHOT_REF'] + '/.infinity/memory/snapshots/latest.json',
+                  'active_memory_url': 'https://raw.githubusercontent.com/' + os.environ['MEMORY_REPO'] + '/' + os.environ['SNAPSHOT_REF'] + '/.infinity/ACTIVE_MEMORY.md',
+                  'triggered_by': 'memory-broadcast',
+                  'run_id': '${{ github.run_id }}'
+              }
+          }
+          print(json.dumps(payload))
+          ")
+
+          for REPO in $(echo "${REPOS}" | python3 -c "import json,sys; [print(r) for r in json.load(sys.stdin)]"); do
+            echo "Dispatching to: ${REPO}"
+            if gh api \
+              --method POST \
+              "/repos/${REPO}/dispatches" \
+              --input - <<< "${PAYLOAD}" 2>/dev/null; then
+              echo "  ✓ Dispatched to ${REPO}"
+              DISPATCHED=$((DISPATCHED + 1))
+            else
+              echo "  ⚠ Failed to dispatch to ${REPO} (may not have the receive workflow installed)"
+              FAILED=$((FAILED + 1))
+            fi
+          done
+
+          echo "dispatched=${DISPATCHED}" >> "$GITHUB_OUTPUT"
+          echo "failed=${FAILED}" >> "$GITHUB_OUTPUT"
+          echo ""
+          echo "Broadcast summary: ${DISPATCHED} succeeded, ${FAILED} failed out of ${COUNT} targets."
+
+      # -----------------------------------------------------------------------
+      # Summary
+      # -----------------------------------------------------------------------
+      - name: Write broadcast summary
+        run: |
+          {
+            echo "## 📡 Memory Broadcast Summary"
+            echo ""
+            echo "**Run:** [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+            echo "**Time:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+            echo "**Trigger:** \`${{ github.event_name }}\`"
+            echo ""
+            echo "| Metric | Value |"
+            echo "|--------|-------|"
+            echo "| Target repos | ${{ steps.resolve_targets.outputs.count }} |"
+            echo "| Dispatched | ${{ steps.dispatch.outputs.dispatched }} |"
+            echo "| Failed | ${{ steps.dispatch.outputs.failed }} |"
+            echo "| Dry run | ${{ github.event.inputs.dry_run || 'false' }} |"
+            echo ""
+            echo "> Target repos receive a \`repository_dispatch\` event with type \`infinity-memory-sync\`."
+            echo "> Each repo needs a workflow listening for this event to pull the updated snapshot."
+          } >> "$GITHUB_STEP_SUMMARY"

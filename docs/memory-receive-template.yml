@@ -1,0 +1,124 @@
+name: Receive Memory Sync
+
+# ==============================================================================
+# Infinity Core Memory — Receive Workflow Template
+# ==============================================================================
+# INSTALLATION INSTRUCTIONS:
+#   1. Copy this file to .github/workflows/memory-receive.yml in your target repo.
+#   2. Ensure MEMORY_BOT_TOKEN is not required on the receiving end
+#      (uses GITHUB_TOKEN by default for commit access).
+#   3. Commit and push. The workflow will fire on the next broadcast.
+#
+# What this does:
+#   - Listens for repository_dispatch events from infinity-core-memory.
+#   - Downloads the latest memory snapshot (latest.json + ACTIVE_MEMORY.md).
+#   - Commits them to .infinity/ in this repository.
+#   - Agents in this repo can then read .infinity/ACTIVE_MEMORY.md directly.
+#
+# TAP Protocol: Memory artifacts from infinity-core-memory are TRUTH-level
+# (Policy > Authority > Truth). They do not override local policies.
+# ==============================================================================
+
+on:
+  repository_dispatch:
+    types:
+      - infinity-memory-sync
+  # Allow manual trigger for testing
+  workflow_dispatch:
+    inputs:
+      snapshot_ref:
+        description: 'Git SHA or ref from infinity-core-memory (default: main)'
+        required: false
+        default: 'main'
+
+permissions:
+  contents: write
+
+jobs:
+  receive-memory-sync:
+    name: Receive Memory Sync from Infinity Core
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 1
+
+      # Determine the source ref (from dispatch payload or input)
+      - name: Resolve source ref
+        id: resolve_ref
+        run: |
+          REF="${{ github.event.client_payload.snapshot_ref || github.event.inputs.snapshot_ref || 'main' }}"
+          MEMORY_REPO="${{ github.event.client_payload.memory_repo || 'Infinity-X-One-Systems/infinity-core-memory' }}"
+          echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+          echo "memory_repo=${MEMORY_REPO}" >> "$GITHUB_OUTPUT"
+          echo "Syncing from: ${MEMORY_REPO}@${REF}"
+
+      # Download the latest memory artifacts via raw GitHub URLs
+      - name: Download memory artifacts
+        env:
+          MEMORY_REPO: ${{ steps.resolve_ref.outputs.memory_repo }}
+          REF: ${{ steps.resolve_ref.outputs.ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p .infinity/memory/snapshots
+
+          BASE_URL="https://raw.githubusercontent.com/${MEMORY_REPO}/${REF}"
+
+          echo "Downloading ACTIVE_MEMORY.md..."
+          curl -sfL \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "${BASE_URL}/.infinity/ACTIVE_MEMORY.md" \
+            -o .infinity/ACTIVE_MEMORY.md
+
+          echo "Downloading latest.json..."
+          curl -sfL \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "${BASE_URL}/.infinity/memory/snapshots/latest.json" \
+            -o .infinity/memory/snapshots/latest.json
+
+          echo "Downloading latest.md..."
+          curl -sfL \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "${BASE_URL}/.infinity/memory/snapshots/latest.md" \
+            -o .infinity/memory/snapshots/latest.md
+
+          echo "✓ Memory artifacts downloaded."
+
+      # Commit the updated artifacts (if changed)
+      - name: Commit updated memory artifacts
+        run: |
+          git config user.name "infinity-memory-bot"
+          git config user.email "memory-bot@infinity-x-one-systems.github"
+
+          git add \
+            .infinity/ACTIVE_MEMORY.md \
+            .infinity/memory/snapshots/latest.json \
+            .infinity/memory/snapshots/latest.md 2>/dev/null || true
+
+          if git diff --cached --quiet; then
+            echo "No changes to memory artifacts. Already up to date."
+          else
+            git commit -m "chore: sync memory from infinity-core-memory [skip ci]
+
+          Source: ${{ steps.resolve_ref.outputs.memory_repo }}@${{ steps.resolve_ref.outputs.ref }}
+          Triggered by: ${{ github.event_name }}
+          Run: ${{ github.run_id }}"
+            git push origin HEAD
+            echo "✅ Memory artifacts committed and pushed."
+          fi
+
+      - name: Summary
+        run: |
+          echo "## 📥 Memory Sync Received" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Source:** \`${{ steps.resolve_ref.outputs.memory_repo }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Ref:** \`${{ steps.resolve_ref.outputs.ref }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Time:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Memory artifacts synced:" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`.infinity/ACTIVE_MEMORY.md\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`.infinity/memory/snapshots/latest.json\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`.infinity/memory/snapshots/latest.md\`" >> "$GITHUB_STEP_SUMMARY"
