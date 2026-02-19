@@ -44,6 +44,7 @@ SNAPSHOT_SCHEMA_PATH = SCHEMAS_DIR / "snapshot.schema.json"
 REDACTION_RULES_PATH = POLICIES_DIR / "redaction-rules.json"
 
 SNAPSHOT_CONFIG_PATH = REPO_ROOT / ".infinity" / "memory" / "snapshot-config.json"
+ADR_DIR = REPO_ROOT / ".infinity" / "memory" / "adr"
 
 LAST_EVENTS_COUNT = 10  # number of recent events to include in snapshot
 
@@ -203,7 +204,13 @@ DEFAULT_CONFIG = {
             "default_branch": "main",
             "notes": None
         }
-    ]
+    ],
+    "tech_stack": [],
+    "architecture": {},
+    "cloud_sync": {},
+    "known_issues": [],
+    "next_actions": [],
+    "team": {}
 }
 
 PROTOCOLS = {
@@ -233,6 +240,26 @@ def load_snapshot_config() -> dict:
         config = {**DEFAULT_CONFIG, **user_config}
         return config
     return DEFAULT_CONFIG
+
+
+def load_adr_list() -> list[dict]:
+    """Load Architecture Decision Records index from the ADR directory."""
+    adrs = []
+    if not ADR_DIR.exists():
+        return adrs
+    for path in sorted(ADR_DIR.glob("*.md")):
+        if path.name == "000-template.md":
+            continue
+        # Parse the first two lines to get number and title
+        try:
+            with open(path, encoding="utf-8") as f:
+                first_line = f.readline().strip()
+            # Extract title from "# ADR-NNN: Title" format
+            title = first_line.lstrip("#").strip()
+            adrs.append({"file": path.name, "title": title})
+        except OSError:
+            continue
+    return adrs
 
 
 # ---------------------------------------------------------------------------
@@ -280,6 +307,11 @@ def build_snapshot(events: list[dict], redaction_rules: list[dict], verbose: boo
         "vault_refs": config.get("vault_refs", []),
         "protocols": PROTOCOLS,
         "repository_inventory": config.get("repository_inventory", []),
+        "tech_stack": config.get("tech_stack", []),
+        "architecture": config.get("architecture", {}),
+        "known_issues": config.get("known_issues", []),
+        "next_actions": config.get("next_actions", []),
+        "adrs": load_adr_list(),
         "events_digest": {
             "total_events": len(clean_events),
             "event_files": len(list(EVENTS_DIR.glob("*.ndjson"))) if EVENTS_DIR.exists() else 0,
@@ -449,9 +481,12 @@ def build_active_memory(snapshot: dict) -> str:
     lines.append(f"")
     lines.append(f"## 🎯 Identity")
     lines.append(f"")
-    lines.append(f"You are **Overseer-Prime**, operating within the **Infinity X One Systems** ecosystem.")
+    lines.append(f"You are **Overseer-Prime**, the Autonomous Sovereign Intelligence of **Infinity X One Systems**.")
     lines.append(f"")
     lines.append(f"> {summary['description']}")
+    lines.append(f"")
+    if summary.get("owner_team"):
+        lines.append(f"**Owner:** {summary['owner_team']}  ")
     lines.append(f"")
     lines.append(f"---")
     lines.append(f"")
@@ -460,7 +495,7 @@ def build_active_memory(snapshot: dict) -> str:
     lines.append(f"**Resolution order: {' > '.join(tap['order'])}**")
     lines.append(f"")
     for i, layer in enumerate(tap["order"], 1):
-        lines.append(f"{i}. **{layer}** — {'Documented policies in `.infinity/memory/policies/`' if i==1 else 'Explicit grants from verified operators' if i==2 else 'Verifiable, observable facts'}")
+        lines.append(f"{i}. **{layer}** — {'Documented policies in `.infinity/memory/policies/`' if i==1 else 'Explicit grants from verified operators' if i==2 else 'Verifiable, observable facts: code, logs, snapshots'}")
     lines.append(f"")
     lines.append(f"---")
     lines.append(f"")
@@ -468,6 +503,8 @@ def build_active_memory(snapshot: dict) -> str:
     lines.append(f"")
     for principle in ds["principles"]:
         lines.append(f"- {principle}")
+    lines.append(f"- Scale-Ready: Stateless where possible. Horizontally scalable.")
+    lines.append(f"- Observable: Structured logs, metrics, and alerting on every critical path.")
     lines.append(f"")
     lines.append(f"---")
     lines.append(f"")
@@ -476,10 +513,57 @@ def build_active_memory(snapshot: dict) -> str:
     for r in snapshot.get("repository_inventory", []):
         url = r.get("url") or ""
         link = f"[{r['owner']}/{r['name']}]({url})" if url else f"{r['owner']}/{r['name']}"
-        lines.append(f"- {link} — {r['purpose']} (`{r['status']}`)")
+        notes = f" — _{r['notes']}_" if r.get("notes") else ""
+        lines.append(f"- {link} — {r['purpose']} (`{r['status']}`){notes}")
     lines.append(f"")
     lines.append(f"---")
     lines.append(f"")
+
+    # Architecture
+    arch = snapshot.get("architecture", {})
+    if arch:
+        lines.append(f"## 🏗️ Architecture")
+        lines.append(f"")
+        if arch.get("pattern"):
+            lines.append(f"**Pattern:** {arch['pattern']}")
+            lines.append(f"")
+        if arch.get("description"):
+            lines.append(f"{arch['description']}")
+            lines.append(f"")
+        if arch.get("data_flow"):
+            lines.append(f"**Data Flow:**")
+            for step in arch["data_flow"]:
+                lines.append(f"  {step}")
+            lines.append(f"")
+        if arch.get("key_decisions"):
+            lines.append(f"**Key Decisions:**")
+            for dec in arch["key_decisions"]:
+                lines.append(f"- {dec}")
+            lines.append(f"")
+        lines.append(f"---")
+        lines.append(f"")
+
+    # Tech Stack
+    if snapshot.get("tech_stack"):
+        lines.append(f"## 🛠️ Technology Stack")
+        lines.append(f"")
+        lines.append(f"| Technology | Version | Role |")
+        lines.append(f"|------------|---------|------|")
+        for t in snapshot["tech_stack"]:
+            lines.append(f"| **{t['name']}** | {t.get('version', '—')} | {t['role']} |")
+        lines.append(f"")
+        lines.append(f"---")
+        lines.append(f"")
+
+    # ADRs
+    if snapshot.get("adrs"):
+        lines.append(f"## 📜 Architecture Decisions (ADRs)")
+        lines.append(f"")
+        for adr in snapshot["adrs"]:
+            lines.append(f"- `.infinity/memory/adr/{adr['file']}` — {adr['title']}")
+        lines.append(f"")
+        lines.append(f"---")
+        lines.append(f"")
 
     # Domains/Tunnels/Services — only if populated
     if snapshot.get("domains"):
@@ -520,11 +604,40 @@ def build_active_memory(snapshot: dict) -> str:
         lines.append(f"---")
         lines.append(f"")
 
+    # Known Issues
+    if snapshot.get("known_issues"):
+        lines.append(f"## ⚠️ Known Issues")
+        lines.append(f"")
+        for issue in snapshot["known_issues"]:
+            severity_icon = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🔵"}.get(
+                issue.get("severity", "low"), "⚪"
+            )
+            lines.append(f"- {severity_icon} **{issue['id']}** — {issue['title']} ({issue.get('status', 'open')})")
+            if issue.get("workaround"):
+                lines.append(f"  - Workaround: {issue['workaround']}")
+        lines.append(f"")
+        lines.append(f"---")
+        lines.append(f"")
+
+    # Next Actions
+    if snapshot.get("next_actions"):
+        lines.append(f"## 🚀 Next Actions")
+        lines.append(f"")
+        for action in snapshot["next_actions"]:
+            priority_icon = {"high": "🔴", "medium": "🟡", "low": "🔵"}.get(action.get("priority", "medium"), "⚪")
+            assignee = f" (@{action['assignee']})" if action.get("assignee") else ""
+            lines.append(f"- {priority_icon} **{action['id']}** — {action['title']}{assignee}")
+        lines.append(f"")
+        lines.append(f"---")
+        lines.append(f"")
+
     lines.append(f"## 📊 Memory Digest")
     lines.append(f"")
     lines.append(f"- Total events: **{digest['total_events']}**")
     lines.append(f"- Last event: `{digest.get('last_event_timestamp', '—')}`")
     lines.append(f"- Redacted: {digest.get('redacted_count', 0)}")
+    if digest.get("counts_by_type"):
+        lines.append(f"- Event types: {', '.join(f'`{k}` ({v})' for k, v in sorted(digest['counts_by_type'].items()))}")
     lines.append(f"")
     lines.append(f"---")
     lines.append(f"")
@@ -535,22 +648,27 @@ def build_active_memory(snapshot: dict) -> str:
         etype = ev.get("type", "?")
         actor = ev.get("actor", {})
         actor_display = actor.get("display_name") or actor.get("login") or actor.get("type", "?")
-        lines.append(f"- `{ts}` **{etype}** by {actor_display}")
+        note = ev.get("data", {}).get("note", "")
+        lines.append(f"- `{ts}` **{etype}** by {actor_display}" + (f" — {note}" if note else ""))
     lines.append(f"")
     lines.append(f"---")
     lines.append(f"")
-    lines.append(f"## 🚀 Agent Instructions")
+    lines.append(f"## 🚀 Agent Operating Instructions")
     lines.append(f"")
-    lines.append(f"1. Apply **TAP Protocol** to all decisions.")
-    lines.append(f"2. **Never output secrets.** Use vault_refs by name only.")
+    lines.append(f"1. **TAP Protocol** governs all decisions: Policy > Authority > Truth.")
+    lines.append(f"2. **Never output secrets.** Use vault_ref names only.")
     lines.append(f"3. **Validate** new events against `event.schema.json` before appending.")
     lines.append(f"4. **Append-only** — never modify or delete existing event lines.")
-    lines.append(f"5. After appending events, trigger `bash scripts/memory_generate.sh` to refresh snapshots.")
-    lines.append(f"6. See `.infinity/AGENT_ENTRYPOINT.md` for full onboarding context.")
+    lines.append(f"5. **After appending events:** run `bash scripts/memory_generate.sh` to refresh.")
+    lines.append(f"6. **Self-evolution:** After each significant task, record a `agent.decision.recorded` event.")
+    lines.append(f"7. **Self-reflection:** Every ~10 tasks, run the full reflection protocol.")
+    lines.append(f"8. **Login-time sync:** Run `bash scripts/install-hooks.sh --profile` once per machine.")
+    lines.append(f"9. **Cloud sync:** Run `bash scripts/cloud-sync.sh` if cloud_sync is configured.")
+    lines.append(f"10. **Full context:** See `.infinity/AGENT_ENTRYPOINT.md` for complete onboarding.")
     lines.append(f"")
     lines.append(f"---")
     lines.append(f"")
-    lines.append(f"*This file is auto-generated. To regenerate: `bash scripts/memory_generate.sh`*")
+    lines.append(f"*Auto-generated by `snapshot_builder.py`. Regenerate: `bash scripts/memory_generate.sh`*")
     lines.append(f"")
 
     return "\n".join(lines)

@@ -1,13 +1,13 @@
 # Infinity Core Memory Snapshot
 
-**Generated:** 2026-02-19T20:25:26.093198Z  
+**Generated:** 2026-02-19T20:56:38.944618Z  
 **Repository:** [Infinity-X-One-Systems/infinity-core-memory](https://github.com/Infinity-X-One-Systems/infinity-core-memory)  
 **Branch:** `main`  
 **Status:** active  
 
 ## Summary
 
-Enterprise-grade persistent memory and rehydration system for AI agents operating within the Infinity X One Systems ecosystem.
+Enterprise-grade persistent memory and rehydration system for AI agents operating within the Infinity X One Systems ecosystem. Self-sustaining, self-evolving, and available on every terminal login.
 
 **Owner:** Infinity X One Systems  
 
@@ -29,7 +29,7 @@ Resolution order: **Policy > Authority > Truth**
 
 | Repository | Owner | Purpose | Status |
 |------------|-------|---------|--------|
-| [infinity-core-memory](https://github.com/Infinity-X-One-Systems/infinity-core-memory) | Infinity-X-One-Systems | Persistent memory and rehydration system for AI agents. | active |
+| [infinity-core-memory](https://github.com/Infinity-X-One-Systems/infinity-core-memory) | Infinity-X-One-Systems | Core persistent memory and rehydration system for all AI agents. Single source of truth for system state. | active |
 
 ## Vault References (no secrets)
 

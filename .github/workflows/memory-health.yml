@@ -1,0 +1,289 @@
+name: Memory Health Monitor
+
+# ==============================================================================
+# Infinity Core Memory — Continuous Health Monitoring
+# ==============================================================================
+# Runs on a tight schedule to detect:
+#   - Stale snapshots (memory freshness SLA breach)
+#   - Schema validation failures
+#   - Secret pattern presence in committed artifacts
+#   - Drift between event count and snapshot digest
+#
+# On failure: creates a GitHub Issue with full diagnostic context.
+# On recovery: closes the open health issue automatically.
+# ==============================================================================
+
+on:
+  schedule:
+    # Every 4 hours — tight enough to catch drift within a business day
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      fail_on_stale:
+        description: 'Fail if snapshot is stale (> 24h)'
+        required: false
+        default: 'true'
+        type: boolean
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  health-check:
+    name: Memory Health Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r scripts/requirements.txt
+
+      # -----------------------------------------------------------------------
+      # Check 1: Schema validation
+      # -----------------------------------------------------------------------
+      - name: Check 1 — Schema validation
+        id: schema_check
+        run: |
+          if python scripts/snapshot_builder.py --validate-only --verbose; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+            echo "✅ Schema validation passed."
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "❌ Schema validation failed."
+          fi
+
+      # -----------------------------------------------------------------------
+      # Check 2: Snapshot freshness
+      # -----------------------------------------------------------------------
+      - name: Check 2 — Snapshot freshness
+        id: freshness_check
+        run: |
+          LATEST_JSON=".infinity/memory/snapshots/latest.json"
+          if [[ ! -f "${LATEST_JSON}" ]]; then
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "age_seconds=999999" >> "$GITHUB_OUTPUT"
+            echo "❌ latest.json not found."
+            exit 0
+          fi
+          AGE=$(python3 -c "
+          import json
+          from datetime import datetime, timezone
+          with open('${LATEST_JSON}') as f:
+              s = json.load(f)
+          gen = datetime.fromisoformat(s['generated_at'].replace('Z','+00:00'))
+          age = int((datetime.now(timezone.utc) - gen).total_seconds())
+          print(age)
+          ")
+          echo "age_seconds=${AGE}" >> "$GITHUB_OUTPUT"
+          # Stale if older than 28 hours (24h SLA + 4h buffer)
+          if [[ "${AGE}" -gt 100800 ]]; then
+            FAIL="${{ github.event.inputs.fail_on_stale || 'true' }}"
+            echo "status=${FAIL == 'true' && 'fail' || 'warn'}" >> "$GITHUB_OUTPUT"
+            echo "⚠️ Snapshot is stale: ${AGE}s old (> 28h threshold)."
+          else
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+            AGE_H=$((AGE / 3600))
+            AGE_M=$(( (AGE % 3600) / 60 ))
+            echo "✅ Snapshot is fresh: ${AGE_H}h ${AGE_M}m old."
+          fi
+
+      # -----------------------------------------------------------------------
+      # Check 3: Secret scan of artifacts
+      # -----------------------------------------------------------------------
+      - name: Check 3 — Secret scan of committed artifacts
+        id: secret_check
+        run: |
+          PATTERNS=(
+            'ghp_[A-Za-z0-9]{36}'
+            'ghs_[A-Za-z0-9]{36}'
+            'gho_[A-Za-z0-9]{36}'
+            'sk-[A-Za-z0-9]{32,}'
+            'AKIA[0-9A-Z]{16}'
+            'xoxb-[0-9A-Za-z-]+'
+          )
+          FAIL=0
+          for pattern in "${PATTERNS[@]}"; do
+            if grep -rqE "$pattern" \
+                .infinity/ACTIVE_MEMORY.md \
+                .infinity/memory/snapshots/ \
+                .infinity/memory/events/ 2>/dev/null; then
+              echo "::error::Secret pattern detected: $pattern"
+              FAIL=1
+            fi
+          done
+          if [[ $FAIL -ne 0 ]]; then
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "❌ Secret scan FAILED — potential leak detected."
+          else
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+            echo "✅ Secret scan passed — no patterns found."
+          fi
+
+      # -----------------------------------------------------------------------
+      # Check 4: Event count drift
+      # -----------------------------------------------------------------------
+      - name: Check 4 — Event count drift
+        id: drift_check
+        run: |
+          python3 -c "
+          import json
+          from pathlib import Path
+
+          events_dir = Path('.infinity/memory/events')
+          snapshot_file = Path('.infinity/memory/snapshots/latest.json')
+
+          actual = sum(
+              1 for f in events_dir.glob('*.ndjson')
+              for line in open(f) if line.strip()
+          ) if events_dir.exists() else 0
+
+          recorded = 0
+          if snapshot_file.exists():
+              with open(snapshot_file) as f:
+                  s = json.load(f)
+              recorded = s['events_digest']['total_events']
+
+          diff = abs(actual - recorded)
+          print(f'Actual events: {actual}')
+          print(f'Snapshot digest: {recorded}')
+          print(f'Drift: {diff}')
+
+          if diff > 0:
+              print(f'DRIFT: {diff} events differ between event files and snapshot digest.')
+              exit(1)
+          else:
+              print('No drift detected.')
+          "
+          if [[ $? -eq 0 ]]; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+            echo "✅ No event count drift."
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            echo "⚠️ Event count drift detected — snapshot may be stale."
+          fi
+
+      # -----------------------------------------------------------------------
+      # Build health report
+      # -----------------------------------------------------------------------
+      - name: Build health report
+        id: report
+        run: |
+          OVERALL="pass"
+          [[ "${{ steps.schema_check.outputs.status }}" == "fail" ]] && OVERALL="fail"
+          [[ "${{ steps.secret_check.outputs.status }}" == "fail" ]] && OVERALL="fail"
+          [[ "${{ steps.freshness_check.outputs.status }}" == "fail" ]] && OVERALL="fail"
+          [[ "${{ steps.drift_check.outputs.status }}" == "fail" ]] && OVERALL="fail"
+
+          echo "overall=${OVERALL}" >> "$GITHUB_OUTPUT"
+
+          AGE_S="${{ steps.freshness_check.outputs.age_seconds || '0' }}"
+          AGE_H=$((AGE_S / 3600))
+          AGE_M=$(( (AGE_S % 3600) / 60 ))
+
+          {
+            echo "## 🏥 Memory Health Report"
+            echo ""
+            echo "**Run:** [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+            echo "**Time:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+            echo "**Overall:** $([ "${OVERALL}" == "pass" ] && echo "✅ HEALTHY" || echo "❌ UNHEALTHY")"
+            echo ""
+            echo "| Check | Status |"
+            echo "|-------|--------|"
+            echo "| Schema Validation | $([ "${{ steps.schema_check.outputs.status }}" == "pass" ] && echo "✅ Pass" || echo "❌ Fail") |"
+            echo "| Snapshot Freshness (${AGE_H}h ${AGE_M}m) | $([ "${{ steps.freshness_check.outputs.status }}" == "pass" ] && echo "✅ Pass" || echo "⚠️ Stale") |"
+            echo "| Secret Scan | $([ "${{ steps.secret_check.outputs.status }}" == "pass" ] && echo "✅ Pass" || echo "🔴 FAIL") |"
+            echo "| Event Count Drift | $([ "${{ steps.drift_check.outputs.status }}" == "pass" ] && echo "✅ Pass" || echo "⚠️ Drift") |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # -----------------------------------------------------------------------
+      # Create issue on failure
+      # -----------------------------------------------------------------------
+      - name: Create health issue on failure
+        if: steps.report.outputs.overall == 'fail'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ISSUE_TITLE="🔴 Memory Health Check Failed — $(date -u +%Y-%m-%d)"
+          ISSUE_BODY="## Memory Health Alert
+
+          The scheduled memory health check detected one or more failures.
+
+          **Run:** [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          **Time:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          ### Failed Checks
+
+          | Check | Status |
+          |-------|--------|
+          | Schema Validation | ${{ steps.schema_check.outputs.status }} |
+          | Snapshot Freshness | ${{ steps.freshness_check.outputs.status }} (age: ${{ steps.freshness_check.outputs.age_seconds }}s) |
+          | Secret Scan | ${{ steps.secret_check.outputs.status }} |
+          | Event Count Drift | ${{ steps.drift_check.outputs.status }} |
+
+          ### Immediate Actions
+
+          1. Review the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.
+          2. If schema validation failed: check event files for malformed JSON.
+          3. If snapshot is stale: run \`bash scripts/memory_generate.sh\` locally and push.
+          4. If secret scan failed: follow the **P0 procedure** in \`.infinity/memory/runbooks/incident-recovery.md\`.
+          5. If drift detected: regenerate snapshots with \`bash scripts/memory_generate.sh\`.
+
+          > Auto-generated by Memory Health Monitor workflow."
+
+          # Check if an open health issue already exists to avoid duplicates
+          EXISTING=$(gh issue list \
+            --label "memory-health" \
+            --state open \
+            --json number \
+            --jq '.[0].number' 2>/dev/null || echo "")
+
+          if [[ -n "${EXISTING}" ]]; then
+            echo "Health issue #${EXISTING} already open. Adding comment."
+            gh issue comment "${EXISTING}" --body "⚠️ Health check still failing as of $(date -u +"%Y-%m-%dT%H:%M:%SZ"). Run: [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+          else
+            gh issue create \
+              --title "${ISSUE_TITLE}" \
+              --body "${ISSUE_BODY}" \
+              --label "memory-health,bug" || echo "Issue creation failed (label may not exist). Check permissions."
+          fi
+
+      # -----------------------------------------------------------------------
+      # Close stale health issues on recovery
+      # -----------------------------------------------------------------------
+      - name: Close health issue on recovery
+        if: steps.report.outputs.overall == 'pass'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          EXISTING=$(gh issue list \
+            --label "memory-health" \
+            --state open \
+            --json number \
+            --jq '.[0].number' 2>/dev/null || echo "")
+
+          if [[ -n "${EXISTING}" ]]; then
+            gh issue close "${EXISTING}" \
+              --comment "✅ Memory health check passed at $(date -u +"%Y-%m-%dT%H:%M:%SZ"). Auto-closed by recovery workflow." \
+              || echo "Could not auto-close issue #${EXISTING}."
+            echo "Closed recovery: health issue #${EXISTING}."
+          else
+            echo "No open health issues to close."
+          fi
+
+      - name: Fail job if unhealthy
+        if: steps.report.outputs.overall == 'fail'
+        run: |
+          echo "::error::Memory health check FAILED. See step summary and issue for details."
+          exit 1
