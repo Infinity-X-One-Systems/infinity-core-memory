@@ -1,0 +1,35 @@
+# Infinity Core Memory — Docker Compose
+# =======================================
+# Provides a reproducible, isolated environment for generating
+# memory snapshots without requiring local Python installation.
+#
+# Usage:
+#   docker compose -f .infinity/memory/docker-compose.yml up --build
+#
+# Print rehydration bundle only:
+#   docker compose -f .infinity/memory/docker-compose.yml run --rm memory-generator --print --dry-run
+#
+# Validate only:
+#   docker compose -f .infinity/memory/docker-compose.yml run --rm memory-generator --validate-only
+
+services:
+  memory-generator:
+    build:
+      context: ../..
+      dockerfile: .infinity/memory/Dockerfile
+    image: infinity-memory-generator:latest
+    container_name: infinity-memory-generator
+    # Mount the entire repo root so the builder can read events and write outputs
+    volumes:
+      - type: bind
+        source: ../..
+        target: /workspace
+    # Sensible security defaults: no privileged access, read-only system
+    security_opt:
+      - no-new-privileges:true
+    read_only: false   # must be writable to produce output files
+    tmpfs:
+      - /tmp:size=64m
+    # No network access needed for snapshot generation
+    network_mode: none
+    restart: "no"

@@ -1,0 +1,109 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/Infinity-X-One-Systems/infinity-core-memory/main/.infinity/memory/schemas/event.schema.json",
+  "title": "InfinityMemoryEvent",
+  "description": "A single append-only memory event in the Infinity Core Memory system.",
+  "type": "object",
+  "required": ["id", "schema_version", "type", "timestamp", "source", "actor", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Globally unique event identifier (UUIDv4)."
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version of this event schema.",
+      "examples": ["1.0.0"]
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "github.push",
+        "github.pull_request.opened",
+        "github.pull_request.merged",
+        "github.pull_request.closed",
+        "github.issue.opened",
+        "github.issue.closed",
+        "github.release.published",
+        "github.workflow.completed",
+        "local.memory.regenerated",
+        "local.system.boot",
+        "local.system.snapshot",
+        "agent.rehydration.requested",
+        "agent.rehydration.completed",
+        "agent.task.completed",
+        "agent.decision.recorded",
+        "tap.policy.enforced",
+        "tap.authority.granted",
+        "tap.authority.revoked",
+        "custom"
+      ],
+      "description": "The category and sub-type of this event."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp when the event occurred."
+    },
+    "source": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["github", "local", "agent", "ci", "docker", "external"],
+          "description": "High-level origin of the event."
+        },
+        "ref": {
+          "type": "string",
+          "description": "Specific reference: repo URL, hostname, agent ID, etc."
+        },
+        "workflow_run_id": {
+          "type": ["string", "null"],
+          "description": "GitHub Actions workflow run ID if applicable."
+        }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["human", "bot", "agent", "system", "ci"],
+          "description": "Category of the entity that triggered the event."
+        },
+        "login": {
+          "type": ["string", "null"],
+          "description": "GitHub login or system username. REDACTED if sensitive."
+        },
+        "display_name": {
+          "type": ["string", "null"],
+          "description": "Human-readable name."
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "description": "Event-specific payload. Contents vary by event type. Must not contain raw secrets.",
+      "additionalProperties": true
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true,
+      "description": "Optional classification tags for filtering and search.",
+      "default": []
+    },
+    "redacted": {
+      "type": "boolean",
+      "description": "True if any fields were redacted during snapshot generation.",
+      "default": false
+    }
+  }
+}

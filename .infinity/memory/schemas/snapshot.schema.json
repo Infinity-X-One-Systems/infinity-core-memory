@@ -1,0 +1,197 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/Infinity-X-One-Systems/infinity-core-memory/main/.infinity/memory/schemas/snapshot.schema.json",
+  "title": "InfinityMemorySnapshot",
+  "description": "Deterministic, redacted memory snapshot consumed by AI agents for rehydration.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "repo",
+    "summary",
+    "events_digest",
+    "protocols",
+    "repository_inventory"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version of this snapshot schema.",
+      "examples": ["1.0.0"]
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp when the snapshot was generated."
+    },
+    "repo": {
+      "type": "object",
+      "required": ["owner", "name", "default_branch", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "owner": { "type": "string" },
+        "name": { "type": "string" },
+        "default_branch": { "type": "string" },
+        "url": { "type": "string", "format": "uri" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "description": "Human-readable project summary for agent orientation.",
+      "required": ["description", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "description": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["active", "maintenance", "deprecated", "experimental"]
+        },
+        "owner_team": { "type": ["string", "null"] },
+        "last_human_update": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "domains": {
+      "type": "array",
+      "description": "Registered domain names (no credentials).",
+      "items": {
+        "type": "object",
+        "required": ["name", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "status": { "type": "string", "enum": ["active", "inactive", "pending"] },
+          "provider": { "type": ["string", "null"] },
+          "notes": { "type": ["string", "null"] }
+        }
+      },
+      "default": []
+    },
+    "tunnels": {
+      "type": "array",
+      "description": "Active tunnel endpoints (no auth tokens).",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string", "enum": ["ngrok", "cloudflare", "tailscale", "other"] },
+          "status": { "type": "string", "enum": ["up", "down", "unknown"] },
+          "public_url": { "type": ["string", "null"] },
+          "notes": { "type": ["string", "null"] }
+        }
+      },
+      "default": []
+    },
+    "services": {
+      "type": "array",
+      "description": "Service registry entries (no credentials).",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" },
+          "status": { "type": "string", "enum": ["running", "stopped", "degraded", "unknown"] },
+          "endpoint": { "type": ["string", "null"] },
+          "notes": { "type": ["string", "null"] }
+        }
+      },
+      "default": []
+    },
+    "vault_refs": {
+      "type": "array",
+      "description": "Named references to secrets in external vaults. NEVER store actual secret values here.",
+      "items": {
+        "type": "object",
+        "required": ["name", "vault", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "vault": { "type": "string", "description": "Vault provider, e.g. 'GitHub Actions Secrets', 'HashiCorp Vault'." },
+          "description": { "type": "string" },
+          "path": { "type": ["string", "null"], "description": "Vault path or key name only; no value." }
+        }
+      },
+      "default": []
+    },
+    "protocols": {
+      "type": "object",
+      "description": "Governance protocol definitions.",
+      "required": ["tap", "design_standard"],
+      "additionalProperties": false,
+      "properties": {
+        "tap": {
+          "type": "object",
+          "required": ["version", "order"],
+          "additionalProperties": false,
+          "properties": {
+            "version": { "type": "string" },
+            "order": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "TAP resolution order: Policy > Authority > Truth."
+            },
+            "description": { "type": "string" }
+          }
+        },
+        "design_standard": {
+          "type": "object",
+          "required": ["name", "principles"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "principles": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "repository_inventory": {
+      "type": "array",
+      "description": "Inventory of repositories managed by this system.",
+      "items": {
+        "type": "object",
+        "required": ["name", "owner", "purpose", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "owner": { "type": "string" },
+          "url": { "type": ["string", "null"], "format": "uri" },
+          "purpose": { "type": "string" },
+          "status": { "type": "string", "enum": ["active", "archived", "deprecated", "experimental"] },
+          "default_branch": { "type": ["string", "null"] },
+          "notes": { "type": ["string", "null"] }
+        }
+      },
+      "default": []
+    },
+    "events_digest": {
+      "type": "object",
+      "description": "Statistical summary of ingested events.",
+      "required": ["total_events", "event_files", "last_event_timestamp"],
+      "additionalProperties": false,
+      "properties": {
+        "total_events": { "type": "integer", "minimum": 0 },
+        "event_files": { "type": "integer", "minimum": 0 },
+        "last_event_timestamp": { "type": ["string", "null"], "format": "date-time" },
+        "counts_by_type": {
+          "type": "object",
+          "additionalProperties": { "type": "integer" }
+        },
+        "redacted_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "last_events": {
+      "type": "array",
+      "description": "Most recent N events (redacted) for agent context.",
+      "items": { "$ref": "event.schema.json" },
+      "default": []
+    }
+  }
+}

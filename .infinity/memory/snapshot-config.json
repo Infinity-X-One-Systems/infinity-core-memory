@@ -1,0 +1,183 @@
+{
+  "_comment": "Snapshot configuration for Infinity Core Memory. Customize this file to match your project. This file is NOT auto-generated — it is maintained by operators.",
+  "repo": {
+    "owner": "Infinity-X-One-Systems",
+    "name": "infinity-core-memory",
+    "default_branch": "main",
+    "url": "https://github.com/Infinity-X-One-Systems/infinity-core-memory"
+  },
+  "summary": {
+    "description": "Enterprise-grade persistent memory and rehydration system for AI agents operating within the Infinity X One Systems ecosystem. Self-sustaining, self-evolving, and available on every terminal login.",
+    "status": "active",
+    "owner_team": "Infinity X One Systems",
+    "last_human_update": null
+  },
+  "domains": [],
+  "tunnels": [],
+  "services": [],
+  "vault_refs": [
+    {
+      "name": "MEMORY_BOT_TOKEN",
+      "vault": "GitHub Actions Secrets",
+      "description": "Personal Access Token for the memory bot to open PRs. Requires repo and workflow scopes.",
+      "path": "MEMORY_BOT_TOKEN"
+    }
+  ],
+  "repository_inventory": [
+    {
+      "name": "infinity-core-memory",
+      "owner": "Infinity-X-One-Systems",
+      "url": "https://github.com/Infinity-X-One-Systems/infinity-core-memory",
+      "purpose": "Core persistent memory and rehydration system for all AI agents. Single source of truth for system state.",
+      "status": "active",
+      "default_branch": "main",
+      "notes": "All agents rehydrate from this repo. Install hooks: bash scripts/install-hooks.sh --profile"
+    }
+  ],
+  "tech_stack": [
+    {
+      "name": "Python",
+      "version": "3.12+",
+      "role": "Core snapshot engine (scripts/snapshot_builder.py)",
+      "notes": "Type hints required everywhere. Use ruff/black formatting."
+    },
+    {
+      "name": "JSON Schema (draft-07)",
+      "version": "draft-07",
+      "role": "Event and snapshot validation",
+      "notes": "All events and snapshots are schema-validated before write."
+    },
+    {
+      "name": "NDJSON",
+      "version": "1.0",
+      "role": "Append-only event log format",
+      "notes": "One JSON object per line. Monthly files: YYYY-MM.ndjson"
+    },
+    {
+      "name": "GitHub Actions",
+      "version": "v4 runners",
+      "role": "Automated memory regeneration and health monitoring",
+      "notes": "Pin action versions with SHA for security."
+    },
+    {
+      "name": "Bash",
+      "version": "4+",
+      "role": "CLI tooling (memory_generate.sh, rehydrate.sh, install-hooks.sh, cloud-sync.sh)",
+      "notes": "Always set -euo pipefail. Must be shellcheck-clean."
+    },
+    {
+      "name": "PowerShell",
+      "version": "5.1+",
+      "role": "Windows CLI tooling",
+      "notes": "Requires -Version 5.1. Use Set-StrictMode -Version Latest."
+    },
+    {
+      "name": "Docker",
+      "version": "20.10+",
+      "role": "Reproducible isolated snapshot generation",
+      "notes": "No privileged access. network_mode: none. Non-root user."
+    }
+  ],
+  "architecture": {
+    "pattern": "Event Sourcing + CQRS (Command Query Responsibility Segregation)",
+    "description": "Events are the source of truth (append-only NDJSON). Snapshots are read models generated deterministically from events. Agents consume snapshots; humans and automation write events.",
+    "data_flow": [
+      "1. Events are appended to .infinity/memory/events/YYYY-MM.ndjson",
+      "2. snapshot_builder.py reads all events, validates, redacts, and aggregates",
+      "3. Outputs: latest.json (machine), latest.md (human), ACTIVE_MEMORY.md (agent)",
+      "4. Agents load ACTIVE_MEMORY.md at session start for full context",
+      "5. On login: shell profile auto-checks freshness and regenerates if stale",
+      "6. On git pull: post-merge hook auto-regenerates to reflect upstream changes",
+      "7. On push to main: GitHub Actions auto-regenerates and opens PR with updated snapshots",
+      "8. Cloud sync: optional push to S3/GCS/Azure for cross-system availability"
+    ],
+    "key_decisions": [
+      "ADR-001: Event-based append-only NDJSON over databases",
+      "ADR-002: PR-based snapshot updates with direct-push override",
+      "TAP Protocol: Policy > Authority > Truth for all decisions"
+    ]
+  },
+  "cloud_sync": {
+    "aws_s3": {
+      "enabled": false,
+      "bucket": "",
+      "prefix": "infinity-memory/",
+      "region": "us-east-1"
+    },
+    "gcs": {
+      "enabled": false,
+      "bucket": "",
+      "prefix": "infinity-memory/"
+    },
+    "azure_blob": {
+      "enabled": false,
+      "storage_account": "",
+      "container": "infinity-memory",
+      "prefix": ""
+    }
+  },
+  "known_issues": [
+    {
+      "id": "KNOWN-001",
+      "severity": "low",
+      "title": "Proprietary AI clients cannot auto-load memory on login",
+      "description": "ChatGPT, Copilot Mobile, and other proprietary clients have no mechanism for automatic memory loading at session start without vendor support.",
+      "workaround": "Use 'bash scripts/rehydrate.sh --print' and paste the output. For Copilot (VS Code), loading is automatic via .github/copilot-instructions.md.",
+      "status": "by-design"
+    },
+    {
+      "id": "KNOWN-002",
+      "severity": "low",
+      "title": "Snapshot generated_at timestamp differs on every regeneration",
+      "description": "ACTIVE_MEMORY.md and latest.json always show a new timestamp even if no events changed, causing git diff noise.",
+      "workaround": "The GitHub Actions workflow checks for content diff before committing. Only real content changes trigger PRs.",
+      "status": "acceptable"
+    }
+  ],
+  "next_actions": [
+    {
+      "id": "NEXT-001",
+      "priority": "high",
+      "title": "Configure cloud sync",
+      "description": "Set up AWS S3, GCS, or Azure Blob sync by enabling cloud_sync in this file and configuring credentials.",
+      "assignee": null,
+      "labels": ["infrastructure", "cloud"]
+    },
+    {
+      "id": "NEXT-002",
+      "priority": "high",
+      "title": "Install login hooks on all developer machines",
+      "description": "Run 'bash scripts/install-hooks.sh --profile' on each developer/operator machine for login-time memory status.",
+      "assignee": null,
+      "labels": ["onboarding", "local-setup"]
+    },
+    {
+      "id": "NEXT-003",
+      "priority": "medium",
+      "title": "Add more repositories to inventory",
+      "description": "Register all Infinity X One Systems repositories in repository_inventory for full ecosystem visibility.",
+      "assignee": null,
+      "labels": ["inventory", "documentation"]
+    },
+    {
+      "id": "NEXT-004",
+      "priority": "medium",
+      "title": "Configure auto-merge for memory PRs",
+      "description": "Enable GitHub auto-merge on PRs labeled 'memory' to achieve near-zero memory update latency.",
+      "assignee": null,
+      "labels": ["automation", "github"]
+    },
+    {
+      "id": "NEXT-005",
+      "priority": "low",
+      "title": "Add MEMORY_BOT_TOKEN secret",
+      "description": "Configure MEMORY_BOT_TOKEN in GitHub Actions secrets for bot-identity memory PRs.",
+      "assignee": null,
+      "labels": ["security", "github-actions"]
+    }
+  ],
+  "team": {
+    "description": "List team members by GitHub login. No PII, email, or passwords here.",
+    "members": []
+  }
+}
