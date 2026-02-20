@@ -1,14 +1,38 @@
 # infinity-core-memory
 
-> Enterprise-grade persistent memory and rehydration system for AI agents.
+> Enterprise-grade persistent memory, rehydration system, and governance-first context bootstrap for AI agents.
 
 [![Memory Regeneration](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-update.yml/badge.svg)](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/memory-update.yml)
+[![Validate Contract](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/validate-contract.yml/badge.svg)](https://github.com/Infinity-X-One-Systems/infinity-core-memory/actions/workflows/validate-contract.yml)
 
 ## Overview
 
-**Infinity Core Memory** provides a repo-resident, deterministic, event-based memory system that supports "rehydration" for any AI agent (ChatGPT, GitHub Copilot including mobile, and others) via canonical entrypoints and automation.
+**Infinity Core Memory** provides two complementary capabilities:
+
+1. **Operator Context Contract** — A versioned, governance-first JSON contract that encodes org/repo/app identity so AI agents never need to ask for it again. Validated automatically on every PR via `validate-contract.yml`.
+
+2. **Memory Snapshot System** — A repo-resident, deterministic, event-based memory system that supports "rehydration" for any AI agent (ChatGPT, GitHub Copilot including mobile, and others) via canonical entrypoints and automation.
 
 ## Quick Start
+
+### Operator Context Contract
+
+The contract at `contracts/operator-context/v1/context.json` encodes org/repo/app identity and governance rules. It is validated against `contracts/operator-context/v1/context.schema.json` on every PR.
+
+**Fetch and lock the contract into any repo (PowerShell):**
+```powershell
+# Fetch latest contract, validate, write .infinity/CONTEXT.lock.json
+.\tools\rehydrate-context.ps1 -TargetRepo "C:\repos\my-app"
+
+# Dry run (validate only, no file write)
+.\tools\rehydrate-context.ps1 -DryRun
+```
+
+**Validate a local contract:**
+```powershell
+.\tools\validate-context.ps1
+.\tools\validate-context.ps1 -ContractPath "contracts/operator-context/v1/context.json" -Strict
+```
 
 ### Generate Memory Snapshots
 
@@ -48,6 +72,16 @@ with open(".infinity/memory/snapshots/latest.json") as f:
 ## Directory Structure
 
 ```
+contracts/
+└── operator-context/
+    └── v1/
+        ├── context.json          ← Versioned Operator Context Contract
+        └── context.schema.json   ← JSON Schema for the contract
+
+tools/
+├── rehydrate-context.ps1         ← Fetch + validate + write CONTEXT.lock.json
+└── validate-context.ps1          ← Validate contract against schema (fail loud)
+
 .infinity/
 ├── ACTIVE_MEMORY.md          ← Auto-generated agent context (DO NOT EDIT)
 ├── AGENT_ENTRYPOINT.md       ← Canonical agent onboarding doc
@@ -69,7 +103,9 @@ scripts/
 .github/
 ├── copilot-instructions.md   ← Copilot auto-load instructions
 └── workflows/
-    └── memory-update.yml     ← GitHub Actions: memory regeneration
+    ├── memory-update.yml         ← Memory regeneration
+    ├── memory-health.yml         ← Continuous health monitoring
+    └── validate-contract.yml     ← Contract schema + secret validation
 ```
 
 ## Governance: TAP Protocol
@@ -92,6 +128,9 @@ See [`.infinity/memory/policies/tap-governance.md`](.infinity/memory/policies/ta
 
 | Document | Description |
 |----------|-------------|
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | System architecture and component overview |
+| [`SECURITY.md`](SECURITY.md) | Security policy, secret handling, vulnerability reporting |
+| [`ROADMAP.md`](ROADMAP.md) | Planned evolution of the system |
 | [`.infinity/AGENT_ENTRYPOINT.md`](.infinity/AGENT_ENTRYPOINT.md) | Full agent onboarding guide |
 | [`.infinity/memory/policies/tap-governance.md`](.infinity/memory/policies/tap-governance.md) | TAP governance policy |
 | [`.infinity/memory/policies/redaction.md`](.infinity/memory/policies/redaction.md) | Redaction policy |
