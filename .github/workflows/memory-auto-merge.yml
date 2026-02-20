@@ -1,0 +1,151 @@
+name: Memory Auto-Merge
+
+# ==============================================================================
+# Infinity Core Memory — Auto-Approve and Auto-Squash-Merge
+# ==============================================================================
+# Automatically approves and enables auto-squash-merge for any PR that:
+#   1. Is labeled 'memory' (automated memory snapshot updates)
+#   2. Was opened by the memory bot (infinity-memory-bot) OR github-actions[bot]
+#
+# This implements NEXT-004: Configure auto-merge for memory PRs.
+#
+# Security model:
+#   - Only PRs from known bot identities are auto-approved.
+#   - The 'memory' label must be present (set by memory-update.yml).
+#   - Human-authored PRs are NEVER auto-approved, even if labeled 'memory'.
+#   - All CI checks must still pass before GitHub's auto-merge fires.
+#
+# Permissions:
+#   - pull-requests: write  (approve + set auto-merge)
+#   - contents: write       (required for auto-merge enablement)
+# ==============================================================================
+
+on:
+  pull_request:
+    types:
+      - opened
+      - labeled
+      - synchronize
+    branches:
+      - main
+
+permissions:
+  pull-requests: write
+  contents: write
+
+jobs:
+  auto-merge-memory-pr:
+    name: Auto-Approve and Auto-Squash-Merge Memory PR
+    runs-on: ubuntu-latest
+
+    # Only process PRs with the 'memory' label from known bot accounts
+    if: >
+      contains(github.event.pull_request.labels.*.name, 'memory') &&
+      (
+        github.event.pull_request.user.login == 'infinity-memory-bot' ||
+        github.event.pull_request.user.login == 'github-actions[bot]' ||
+        github.event.pull_request.user.login == 'InfinityXOneSystems'
+      )
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # -----------------------------------------------------------------------
+      # Verify this is a pure memory snapshot PR (safety check)
+      # -----------------------------------------------------------------------
+      - name: Verify PR only touches allowed paths
+        id: safety_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Fetch the list of changed files
+          CHANGED=$(gh pr view "${PR_NUMBER}" --json files --jq '[.files[].path]')
+          echo "Changed files: ${CHANGED}"
+
+          # Allowed paths for auto-merge (memory snapshot files only)
+          ALLOWED_PATHS=(
+            ".infinity/ACTIVE_MEMORY.md"
+            ".infinity/memory/snapshots/latest.json"
+            ".infinity/memory/snapshots/latest.md"
+          )
+
+          SAFE=$(python3 -c "
+          import json, sys
+          changed = json.loads('${CHANGED}')
+          allowed = ${ALLOWED_PATHS[@]@Q}
+          allowed_set = {'.infinity/ACTIVE_MEMORY.md', '.infinity/memory/snapshots/latest.json', '.infinity/memory/snapshots/latest.md'}
+          unsafe = [f for f in changed if f not in allowed_set]
+          if unsafe:
+              print('UNSAFE')
+              print('Unsafe files:', unsafe, file=sys.stderr)
+          else:
+              print('SAFE')
+          " 2>&1 || echo "UNSAFE")
+
+          if echo "${SAFE}" | grep -q "^SAFE$"; then
+            echo "safe=true" >> "$GITHUB_OUTPUT"
+            echo "✅ PR only touches memory snapshot files — safe to auto-merge."
+          else
+            echo "safe=false" >> "$GITHUB_OUTPUT"
+            echo "⚠️ PR touches files outside the allowed snapshot paths — skipping auto-merge."
+            echo "${SAFE}"
+          fi
+
+      # -----------------------------------------------------------------------
+      # Approve the PR
+      # -----------------------------------------------------------------------
+      - name: Approve memory PR
+        if: steps.safety_check.outputs.safe == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.MEMORY_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Check if already approved to avoid duplicate approvals
+          EXISTING_APPROVAL=$(gh pr reviews "${PR_NUMBER}" \
+            --json state,author \
+            --jq '[.[] | select(.state == "APPROVED")] | length' 2>/dev/null || echo "0")
+
+          if [[ "${EXISTING_APPROVAL}" -gt 0 ]]; then
+            echo "PR #${PR_NUMBER} already has an approval. Skipping re-approval."
+          else
+            gh pr review "${PR_NUMBER}" \
+              --approve \
+              --body "✅ Auto-approved by memory-auto-merge workflow.
+
+          This PR contains only automated memory snapshot updates:
+          - \`.infinity/ACTIVE_MEMORY.md\`
+          - \`.infinity/memory/snapshots/latest.json\`
+          - \`.infinity/memory/snapshots/latest.md\`
+
+          Auto-squash-merge will proceed once all CI checks pass." \
+              && echo "✅ PR #${PR_NUMBER} approved." \
+              || echo "⚠️ Could not approve PR #${PR_NUMBER} (may require different token scope)."
+          fi
+
+      # -----------------------------------------------------------------------
+      # Enable auto-squash-merge
+      # -----------------------------------------------------------------------
+      - name: Enable auto-squash-merge
+        if: steps.safety_check.outputs.safe == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.MEMORY_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr merge "${PR_NUMBER}" \
+            --auto \
+            --squash \
+            --delete-branch \
+            && echo "✅ Auto-squash-merge enabled for PR #${PR_NUMBER}." \
+            || echo "⚠️ Could not enable auto-merge for PR #${PR_NUMBER} (branch protection may require more checks to pass first)."
+
+      # -----------------------------------------------------------------------
+      # Skip notice for unsafe PRs
+      # -----------------------------------------------------------------------
+      - name: Log skip reason
+        if: steps.safety_check.outputs.safe == 'false'
+        run: |
+          echo "::notice::Skipped auto-merge for PR #${{ github.event.pull_request.number }} — touches non-snapshot files."

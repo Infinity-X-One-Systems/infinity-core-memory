@@ -161,9 +161,9 @@
     },
     {
       "id": "NEXT-004",
-      "priority": "medium",
+      "priority": "done",
       "title": "Configure auto-merge for memory PRs",
-      "description": "Enable GitHub auto-merge on PRs labeled 'memory' to achieve near-zero memory update latency.",
+      "description": "DONE: memory-auto-merge.yml auto-approves and auto-squash-merges PRs labeled 'memory' from known bot identities.",
       "assignee": null,
       "labels": ["automation", "github"]
     },
@@ -171,9 +171,17 @@
       "id": "NEXT-005",
       "priority": "low",
       "title": "Add MEMORY_BOT_TOKEN secret",
-      "description": "Configure MEMORY_BOT_TOKEN in GitHub Actions secrets for bot-identity memory PRs.",
+      "description": "Configure MEMORY_BOT_TOKEN in GitHub Actions secrets for bot-identity memory PRs and cross-repo broadcast.",
       "assignee": null,
       "labels": ["security", "github-actions"]
+    },
+    {
+      "id": "NEXT-006",
+      "priority": "medium",
+      "title": "Install memory-receive workflow in all org repos",
+      "description": "Copy docs/memory-receive-template.yml to .github/workflows/memory-receive.yml in each target repo to receive broadcast syncs.",
+      "assignee": null,
+      "labels": ["cross-repo", "automation"]
     }
   ],
   "team": {
