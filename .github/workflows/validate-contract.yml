@@ -1,0 +1,242 @@
+name: Validate Operator Context Contract
+
+# ==============================================================================
+# Infinity Core Memory — Contract Validation Workflow
+# ==============================================================================
+# Validates the Operator Context Contract on every PR and push that touches
+# the contracts/ directory.
+#
+# Checks performed:
+#   1. Contract JSON is syntactically valid.
+#   2. Contract validates against context.schema.json (jsonschema library).
+#   3. Contract contains no forbidden secret patterns (regex scan).
+#   4. Contract contains no forbidden keys (api_key, token, secret, etc.).
+#
+# Governance: TAP Protocol — Policy > Authority > Truth.
+# No secrets are read or emitted by this workflow.
+# ==============================================================================
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'contracts/**'
+      - 'tools/validate-context.ps1'
+      - '.github/workflows/validate-contract.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'contracts/**'
+  workflow_dispatch:
+    inputs:
+      contract_version:
+        description: 'Contract version to validate (e.g., v1)'
+        required: false
+        default: 'v1'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-contract:
+    name: Validate Contract JSON
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install jsonschema
+        run: pip install jsonschema==4.23.0
+
+      - name: Determine contract version
+        id: version
+        run: |
+          VERSION="${{ github.event.inputs.contract_version }}"
+          VERSION="${VERSION:-v1}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Contract version: $VERSION"
+
+      - name: Validate contract is valid JSON
+        id: json_check
+        run: |
+          CONTRACT="contracts/operator-context/${{ steps.version.outputs.version }}/context.json"
+          SCHEMA="contracts/operator-context/${{ steps.version.outputs.version }}/context.schema.json"
+
+          if [[ ! -f "$CONTRACT" ]]; then
+            echo "::error file=$CONTRACT::Contract file not found: $CONTRACT"
+            exit 1
+          fi
+          if [[ ! -f "$SCHEMA" ]]; then
+            echo "::error file=$SCHEMA::Schema file not found: $SCHEMA"
+            exit 1
+          fi
+
+          # Validate JSON syntax
+          python -c "
+          import json, sys
+          files = ['$CONTRACT', '$SCHEMA']
+          for f in files:
+              try:
+                  with open(f) as fh:
+                      json.load(fh)
+                  print(f'[PASS] Valid JSON: {f}')
+              except json.JSONDecodeError as e:
+                  print(f'[FAIL] Invalid JSON in {f}: {e}', file=sys.stderr)
+                  sys.exit(1)
+          "
+
+      - name: Validate contract against JSON Schema
+        id: schema_check
+        run: |
+          CONTRACT="contracts/operator-context/${{ steps.version.outputs.version }}/context.json"
+          SCHEMA="contracts/operator-context/${{ steps.version.outputs.version }}/context.schema.json"
+
+          python - <<'PYEOF'
+          import json, sys
+          import jsonschema
+
+          contract_path = "contracts/operator-context/${{ steps.version.outputs.version }}/context.json"
+          schema_path   = "contracts/operator-context/${{ steps.version.outputs.version }}/context.schema.json"
+
+          with open(contract_path) as f:
+              contract = json.load(f)
+          with open(schema_path) as f:
+              schema = json.load(f)
+
+          # Remove $schema key from contract before validation (not a data field)
+          contract_for_validation = {k: v for k, v in contract.items() if k != "$schema"}
+
+          try:
+              jsonschema.validate(instance=contract_for_validation, schema=schema)
+              print("[PASS] Contract validates against schema.")
+          except jsonschema.ValidationError as e:
+              print(f"[FAIL] Schema validation error: {e.message}", file=sys.stderr)
+              print(f"       Path: {list(e.path)}", file=sys.stderr)
+              sys.exit(1)
+          except jsonschema.SchemaError as e:
+              print(f"[FAIL] Schema itself is invalid: {e.message}", file=sys.stderr)
+              sys.exit(1)
+          PYEOF
+
+      - name: Scan for forbidden secret patterns
+        id: secret_scan
+        run: |
+          CONTRACT="contracts/operator-context/${{ steps.version.outputs.version }}/context.json"
+
+          PATTERNS=(
+            'ghp_[A-Za-z0-9]{36}'
+            'ghs_[A-Za-z0-9]{36}'
+            'github_pat_[A-Za-z0-9_]{82}'
+            'sk-[A-Za-z0-9]{32}'
+            'AKIA[0-9A-Z]{16}'
+            '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----'
+          )
+
+          FAIL=0
+          for pattern in "${PATTERNS[@]}"; do
+            if grep -qE "$pattern" "$CONTRACT" 2>/dev/null; then
+              echo "::error file=$CONTRACT::Forbidden secret pattern found: $pattern"
+              FAIL=1
+            fi
+          done
+
+          if [[ $FAIL -ne 0 ]]; then
+            echo "::error::Secret scan failed. Remove all secrets from the contract file."
+            exit 1
+          fi
+          echo "[PASS] No forbidden secret patterns found."
+
+      - name: Scan for forbidden JSON keys
+        id: key_scan
+        run: |
+          CONTRACT="contracts/operator-context/${{ steps.version.outputs.version }}/context.json"
+
+          python - <<'PYEOF'
+          import json, sys, re
+
+          contract_path = "contracts/operator-context/${{ steps.version.outputs.version }}/context.json"
+
+          FORBIDDEN_KEYS = {
+              'token', 'secret', 'password', 'api_key', 'private_key',
+              'access_token', 'refresh_token', 'client_secret'
+          }
+
+          with open(contract_path) as f:
+              raw = f.read()
+
+          fail = False
+          for key in FORBIDDEN_KEYS:
+              # Match "key": (JSON key pattern) — case-insensitive
+              pattern = rf'"{re.escape(key)}"\s*:'
+              if re.search(pattern, raw, re.IGNORECASE):
+                  print(f"[FAIL] Forbidden key found in contract: '{key}'", file=sys.stderr)
+                  fail = True
+
+          if fail:
+              print("[FAIL] Key scan failed. Remove all forbidden keys from the contract.", file=sys.stderr)
+              sys.exit(1)
+          else:
+              print("[PASS] No forbidden keys found.")
+          PYEOF
+
+      - name: Validate TAP governance fields
+        id: tap_check
+        run: |
+          python - <<'PYEOF'
+          import json, sys
+
+          contract_path = "contracts/operator-context/${{ steps.version.outputs.version }}/context.json"
+
+          with open(contract_path) as f:
+              contract = json.load(f)
+
+          errors = []
+
+          # TAP resolution_order must be exactly ['policy', 'authority', 'truth']
+          tap = contract.get('governance', {}).get('tap_protocol', {})
+          order = tap.get('resolution_order', [])
+          if order != ['policy', 'authority', 'truth']:
+              errors.append(
+                  f"TAP resolution_order must be ['policy','authority','truth']. Got: {order}"
+              )
+
+          # operational_rules must be non-empty
+          rules = contract.get('governance', {}).get('operational_rules', [])
+          if not rules:
+              errors.append("governance.operational_rules must not be empty.")
+
+          # forbidden_patterns and forbidden_keys must be non-empty
+          for field in ('forbidden_patterns', 'forbidden_keys'):
+              val = contract.get('governance', {}).get(field, [])
+              if not val:
+                  errors.append(f"governance.{field} must not be empty.")
+
+          if errors:
+              for e in errors:
+                  print(f"[FAIL] {e}", file=sys.stderr)
+              sys.exit(1)
+          else:
+              print("[PASS] TAP governance fields are valid.")
+          PYEOF
+
+      - name: Contract validation summary
+        if: always()
+        run: |
+          echo "## Contract Validation Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Check | Status |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| JSON syntax | ${{ steps.json_check.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Schema validation | ${{ steps.schema_check.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Secret pattern scan | ${{ steps.secret_scan.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Forbidden key scan | ${{ steps.key_scan.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| TAP governance | ${{ steps.tap_check.outcome == 'success' && '✅ Pass' || '❌ Fail' }} |" >> "$GITHUB_STEP_SUMMARY"
