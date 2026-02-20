@@ -1,0 +1,71 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Infinity-X-One-Systems/infinity-core-memory/main/contracts/operator-context/v1/context.schema.json",
+  "schema_version": "1.0.0",
+  "generated_at": "2026-02-20T02:15:49Z",
+  "operator_login": "InfinityXOneSystems",
+  "org_login": "Infinity-X-One-Systems",
+  "canonical_app": "app/infinity-orchestrator",
+  "repositories": {
+    "org": [
+      {
+        "slug": "infinity-core-memory",
+        "id": 1162047225,
+        "url": "https://github.com/Infinity-X-One-Systems/infinity-core-memory",
+        "description": "Enterprise-grade persistent memory and rehydration system for AI agents.",
+        "status": "active"
+      },
+      {
+        "slug": "infinity-orchestrator",
+        "id": 1132025052,
+        "url": "https://github.com/Infinity-X-One-Systems/infinity-orchestrator",
+        "description": "Infinity Orchestrator GitHub App — canonical cross-repo automation engine.",
+        "status": "active"
+      }
+    ],
+    "personal": []
+  },
+  "governance": {
+    "tap_protocol": {
+      "version": "1.0.0",
+      "resolution_order": ["policy", "authority", "truth"],
+      "description": "All decisions resolve Policy > Authority > Truth. Policy docs in .infinity/memory/policies/ override all. Explicit authority grants override observed truth. Observable facts (code, logs, snapshots) are baseline.",
+      "policy_path": ".infinity/memory/policies/tap-governance.md"
+    },
+    "operational_rules": [
+      "No secrets in code, comments, logs, events, or contract files — use GitHub Secrets or vault_ref names only.",
+      "All changes to main must be submitted via pull request with passing CI.",
+      "JSON Schema validation is mandatory before merging any contract change.",
+      "Contract files are immutable once published to a version path; bump the version (v2/, v3/) for breaking changes.",
+      "repository_dispatch events must be documented and scoped to this contract.",
+      "Fail loud on validation errors — no silent failures.",
+      "Operations must be idempotent: running the same tool twice produces the same result.",
+      "Redaction is enforced at generation time; no raw secrets may appear in snapshots or contracts."
+    ],
+    "forbidden_patterns": [
+      "ghp_[A-Za-z0-9]{36}",
+      "ghs_[A-Za-z0-9]{36}",
+      "github_pat_[A-Za-z0-9_]{82}",
+      "sk-[A-Za-z0-9]{32}",
+      "AKIA[0-9A-Z]{16}",
+      "-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"
+    ],
+    "forbidden_keys": [
+      "token",
+      "secret",
+      "password",
+      "api_key",
+      "private_key",
+      "access_token",
+      "refresh_token",
+      "client_secret"
+    ]
+  },
+  "repository_dispatch": {
+    "event_types": [
+      "context.refreshed",
+      "context.validated",
+      "context.lock.written"
+    ],
+    "description": "Workflows in consuming repos may listen for repository_dispatch events with these types to trigger context refresh pipelines."
+  }
+}

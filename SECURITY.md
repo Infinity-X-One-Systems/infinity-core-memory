@@ -1,107 +1,100 @@
-# Security Policy
+# Security Policy — Infinity Core Memory
 
 ## Supported Versions
 
 | Version | Supported |
 |---------|-----------|
-| `main` branch | ✅ Actively maintained |
-| All other branches | ❌ Best-effort only |
+| `main` branch | ✅ Active |
 
 ---
 
 ## Reporting a Vulnerability
 
-**Do not report security vulnerabilities via public GitHub Issues.**
+**Do not open a public GitHub issue for security vulnerabilities.**
 
-Please report security vulnerabilities via one of these channels:
+Please report security concerns directly to the repository owner via GitHub private vulnerability reporting:
 
-1. **GitHub Security Advisories (preferred):**
-   Navigate to [Security → Advisories → New Draft Advisory](https://github.com/Infinity-X-One-Systems/infinity-core-memory/security/advisories/new)
-   in this repository and submit a private report.
+1. Go to the [Security tab](https://github.com/Infinity-X-One-Systems/infinity-core-memory/security) of this repository.
+2. Click **"Report a vulnerability"**.
+3. Provide a clear description, reproduction steps, and impact assessment.
 
-2. **Direct contact:**
-   Email the Infinity X One Systems security team. Use the contact information
-   from the organization's public profile.
+You will receive an acknowledgement within 48 hours and a resolution target within 7 days for critical issues.
 
 ---
 
-## Response Timeline
+## Security Principles (TAP-Governed)
 
-| Stage | Target |
-|-------|--------|
-| Acknowledgement | Within 48 hours |
-| Initial triage | Within 5 business days |
-| Remediation plan | Within 10 business days |
-| Fix + disclosure | Coordinated with reporter |
+All security decisions in this repository resolve under the **TAP Protocol**:
 
----
-
-## Scope
-
-### In Scope
-
-- The snapshot builder (`scripts/snapshot_builder.py`) and all memory generation scripts.
-- GitHub Actions workflows (`.github/workflows/`).
-- Schema validation logic (`.infinity/memory/schemas/`).
-- Secret redaction logic (`.infinity/memory/policies/redaction-rules.json`).
-- Any mechanism that could cause secrets to leak into committed artifacts.
-
-### Out of Scope
-
-- Theoretical attacks with no practical impact.
-- Issues in third-party dependencies (please report upstream).
-- Social engineering.
+1. **Policy** — [`tap-governance.md`](.infinity/memory/policies/tap-governance.md) and [`redaction.md`](.infinity/memory/policies/redaction.md) are the highest authority.
+2. **Authority** — Explicit security grants recorded as append-only events.
+3. **Truth** — Observable facts: code, logs, CI results, contract validation output.
 
 ---
 
-## Security Posture
+## Secret Handling Rules
 
-### No Secrets in Artifacts
+**Zero secrets in code** is an absolute, non-negotiable constraint:
 
-This repository enforces zero-secret posture at multiple layers:
+- No raw tokens, passwords, API keys, or private keys in source files, comments, logs, events, snapshots, or contract files.
+- Use **GitHub Actions Secrets** for CI/CD credentials.
+- Reference secrets by `vault_ref` name only; never output their values.
+- Redaction is enforced at snapshot generation time by `scripts/snapshot_builder.py`.
 
-1. **Redaction at generation time:** `snapshot_builder.py` applies redaction rules from
-   `.infinity/memory/policies/redaction-rules.json` before writing any output file.
-2. **Secret scan in CI:** Every `memory-update.yml` run scans output artifacts for known
-   secret patterns (GitHub tokens, AWS keys, Slack tokens, OpenAI keys, etc.).
-3. **Health monitoring:** `memory-health.yml` scans committed artifacts every 4 hours.
+### Forbidden Patterns (auto-scanned in CI)
 
-### Vault References
+The following regex patterns are blocked from appearing in contract files and snapshots:
 
-Secrets are never stored in memory artifacts. Only vault reference *names* appear:
+| Pattern | Type |
+|---------|------|
+| `ghp_[A-Za-z0-9]{36}` | GitHub Personal Access Token |
+| `ghs_[A-Za-z0-9]{36}` | GitHub App installation token |
+| `github_pat_[A-Za-z0-9_]{82}` | Fine-grained PAT |
+| `sk-[A-Za-z0-9]{32}` | OpenAI API key |
+| `AKIA[0-9A-Z]{16}` | AWS Access Key ID |
+| `-----BEGIN (RSA\|EC\|OPENSSH\|DSA )?PRIVATE KEY-----` | Private key material |
 
-```
-MEMORY_BOT_TOKEN → GitHub Actions Secrets
-```
+### Forbidden JSON Keys (auto-scanned in CI)
 
-### Permissions
+The following key names must never appear in contract or snapshot JSON:
 
-GitHub Actions workflows follow least-privilege:
-
-| Workflow | Permissions |
-|----------|-------------|
-| `memory-update.yml` | `contents: write`, `pull-requests: write` |
-| `memory-health.yml` | `contents: read`, `issues: write` |
-| `memory-broadcast.yml` | `contents: read` |
-| `memory-auto-merge.yml` | `pull-requests: write`, `contents: write` |
-| `memory-test.yml` | `contents: read` |
-
-### Branch Protection
-
-The `main` branch requires:
-- CI checks passing before merge.
-- No direct pushes (all changes via PR, except memory bot with `MEMORY_DIRECT_PUSH=true`).
+`token`, `secret`, `password`, `api_key`, `private_key`, `access_token`, `refresh_token`, `client_secret`
 
 ---
 
-## Incident Response
+## CI Security Controls
 
-If a secret is accidentally committed, follow the
-[Incident Recovery Runbook](.infinity/memory/runbooks/incident-recovery.md) immediately.
+Every pull request and push to `contracts/` triggers the `validate-contract.yml` workflow which:
 
-Key steps:
-1. Rotate the secret immediately.
-2. Remove from git history (force push / BFG).
-3. Revoke any tokens that may have been exposed.
-4. Record a security incident event in the event log.
-5. Notify affected parties per your organization's incident response plan.
+1. **Validates** `context.json` against `context.schema.json` (fail loud on schema errors).
+2. **Scans** for forbidden patterns (regex) in the contract file.
+3. **Scans** for forbidden keys in the contract JSON.
+4. **Rejects** any change that fails these checks.
+
+The `memory-update.yml` workflow additionally runs a secret-pattern grep across generated snapshot files before committing.
+
+---
+
+## Operator Context Contract Security
+
+The `contracts/operator-context/v1/context.json` file:
+
+- Contains **no credentials** — only public identifiers (GitHub logins, repo slugs, numeric IDs).
+- Is validated against `context.schema.json` on every PR.
+- Is versioned (immutable at each `v*/` path once merged to `main`).
+- May be safely committed to the repository.
+
+---
+
+## Dependency Security
+
+- GitHub Actions use pinned major versions (`actions/checkout@v4`, `actions/setup-python@v5`).
+- Python dependencies are listed in `scripts/requirements.txt` and installed in isolated CI environments.
+- No npm or other package managers are used in this repository.
+
+---
+
+## Branch Protection
+
+- `main` is protected: all changes require a pull request with passing CI.
+- Direct pushes to `main` are disabled by default (`MEMORY_DIRECT_PUSH` variable must be explicitly set to opt in, and only for snapshot automation).

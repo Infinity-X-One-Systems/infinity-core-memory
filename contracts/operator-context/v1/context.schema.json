@@ -1,0 +1,165 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/Infinity-X-One-Systems/infinity-core-memory/main/contracts/operator-context/v1/context.schema.json",
+  "title": "OperatorContextContract",
+  "description": "Versioned Operator Context Contract for the Infinity X One Systems governance-first context bootstrap. Defines operator identity, org/repo inventory, and governance rules. Must not contain raw secrets.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "operator_login",
+    "org_login",
+    "canonical_app",
+    "repositories",
+    "governance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema reference URI."
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version of this contract schema.",
+      "examples": ["1.0.0"]
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp when the contract was generated."
+    },
+    "operator_login": {
+      "type": "string",
+      "description": "GitHub login of the primary human operator.",
+      "examples": ["InfinityXOneSystems"]
+    },
+    "org_login": {
+      "type": "string",
+      "description": "GitHub organization login.",
+      "examples": ["Infinity-X-One-Systems"]
+    },
+    "canonical_app": {
+      "type": "string",
+      "description": "Canonical GitHub App identifier (slug path).",
+      "examples": ["app/infinity-orchestrator"]
+    },
+    "repositories": {
+      "type": "object",
+      "description": "Inventory of repositories accessible to the operator, split by ownership scope.",
+      "required": ["org", "personal"],
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "type": "array",
+          "description": "Repositories owned by the GitHub organization.",
+          "items": { "$ref": "#/definitions/repository_entry" }
+        },
+        "personal": {
+          "type": "array",
+          "description": "Repositories owned by the personal operator account.",
+          "items": { "$ref": "#/definitions/repository_entry" }
+        }
+      }
+    },
+    "governance": {
+      "type": "object",
+      "description": "Governance rules, TAP protocol definition, and secret/key prohibition lists.",
+      "required": ["tap_protocol", "operational_rules", "forbidden_patterns", "forbidden_keys"],
+      "additionalProperties": false,
+      "properties": {
+        "tap_protocol": {
+          "type": "object",
+          "description": "TAP Protocol (Policy > Authority > Truth) definition.",
+          "required": ["version", "resolution_order"],
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+$"
+            },
+            "resolution_order": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["policy", "authority", "truth"]
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": {
+              "type": "string"
+            },
+            "policy_path": {
+              "type": "string"
+            }
+          }
+        },
+        "operational_rules": {
+          "type": "array",
+          "description": "Ordered list of operational rules that govern all work in this system.",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "forbidden_patterns": {
+          "type": "array",
+          "description": "Regex patterns that must never appear in contract files (secret detection).",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "forbidden_keys": {
+          "type": "array",
+          "description": "JSON key names that must never appear in contract files (secret detection).",
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      }
+    },
+    "repository_dispatch": {
+      "type": "object",
+      "description": "repository_dispatch event configuration for cross-repo automation.",
+      "additionalProperties": false,
+      "properties": {
+        "event_types": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "repository_entry": {
+      "type": "object",
+      "required": ["slug"],
+      "additionalProperties": false,
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "Repository name (without owner prefix)."
+        },
+        "id": {
+          "type": ["integer", "null"],
+          "description": "GitHub repository numeric ID."
+        },
+        "url": {
+          "type": ["string", "null"],
+          "format": "uri",
+          "description": "Full HTTPS URL to the repository."
+        },
+        "description": {
+          "type": ["string", "null"],
+          "description": "Short description of the repository."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived", "deprecated", "experimental"],
+          "description": "Current operational status."
+        }
+      }
+    }
+  }
+}
