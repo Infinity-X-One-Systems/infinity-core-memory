@@ -1,0 +1,19 @@
+﻿{
+    "run_id":  "20260221_041344_7cae8203",
+    "utc":  "2026-02-21T09:13:44.1443656Z",
+    "directive":  "Boot discovery MVP: generate evolution docs + memory snapshot",
+    "endpoints":  {
+                      "chroma":  "http://127.0.0.1:8000",
+                      "openwebui":  "http://127.0.0.1:8090",
+                      "redis":  "127.0.0.1:6379",
+                      "ollama":  "http://127.0.0.1:11434",
+                      "n8n":  "http://127.0.0.1:5678"
+                  },
+    "chroma":  {
+                   "version":  "\"1.0.0\"",
+                   "heartbeat":  "{\"nanosecond heartbeat\":1771665223010116415}"
+               },
+    "ollama":  {
+                   "version":  "{\"version\":\"0.16.2\"}"
+               }
+}
